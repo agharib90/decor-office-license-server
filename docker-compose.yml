@@ -1,0 +1,116 @@
+name: decor-office-license-server
+
+services:
+  database:
+    image: mysql:8.4
+    env_file:
+      - ./docker/database.env
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    ports:
+      - "127.0.0.1:3308:3306"
+    volumes:
+      - license_mysql_data:/var/lib/mysql
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  app:
+    build:
+      context: .
+      target: runtime
+    image: decor-office-license-server-app:local
+    env_file:
+      - ./docker/runtime.env
+    init: true
+    volumes:
+      - ./:/var/www/html
+      - license_storage:/var/www/html/storage
+      - license_bootstrap_cache:/var/www/html/bootstrap/cache
+    depends_on:
+      database:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "php-fpm", "-t"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+  web:
+    build:
+      context: .
+      target: web
+    image: decor-office-license-server-web:local
+    ports:
+      - "8090:80"
+    volumes:
+      - license_storage:/var/www/html/storage:ro
+    depends_on:
+      app:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget -q -O /dev/null http://127.0.0.1/up || exit 1"
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  queue:
+    image: decor-office-license-server-app:local
+    env_file:
+      - ./docker/runtime.env
+    init: true
+    command:
+      [
+        "php",
+        "artisan",
+        "queue:work",
+        "--sleep=3",
+        "--tries=3",
+        "--timeout=90",
+        "--max-time=3600"
+      ]
+    volumes:
+      - ./:/var/www/html
+      - license_storage:/var/www/html/storage
+      - license_bootstrap_cache:/var/www/html/bootstrap/cache
+    depends_on:
+      database:
+        condition: service_healthy
+    restart: unless-stopped
+
+  scheduler:
+    image: decor-office-license-server-app:local
+    env_file:
+      - ./docker/runtime.env
+    init: true
+    command: ["php", "artisan", "schedule:work"]
+    volumes:
+      - ./:/var/www/html
+      - license_storage:/var/www/html/storage
+      - license_bootstrap_cache:/var/www/html/bootstrap/cache
+    depends_on:
+      database:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  license_mysql_data:
+  license_storage:
+  license_bootstrap_cache:
