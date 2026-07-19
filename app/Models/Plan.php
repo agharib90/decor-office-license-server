@@ -5,11 +5,18 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Plan extends Model
 {
     protected $fillable = [
-        'product_id', 'code', 'name_ar', 'name_en', 'default_max_users', 'is_custom', 'is_active',
+        'product_id',
+        'code',
+        'name_ar',
+        'name_en',
+        'default_max_users',
+        'is_custom',
+        'is_active',
     ];
 
     protected function casts(): array
@@ -29,5 +36,10 @@ class Plan extends Model
     public function modules(): BelongsToMany
     {
         return $this->belongsToMany(Module::class);
+    }
+
+    public function licenses(): HasMany
+    {
+        return $this->hasMany(License::class);
     }
 }
