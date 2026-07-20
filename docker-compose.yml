@@ -53,7 +53,7 @@ services:
       target: web
     image: decor-office-license-server-web:local
     ports:
-      - "8090:80"
+      - "7070:80"
     volumes:
       - license_storage:/var/www/html/storage:ro
     depends_on:
