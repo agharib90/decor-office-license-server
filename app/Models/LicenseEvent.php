@@ -20,6 +20,7 @@ class LicenseEvent extends Model
     public const SOURCE_SYSTEM = 'system';
 
     protected $fillable = [
+        'customer_id',
         'license_id',
         'license_installation_id',
         'actor_id',
@@ -39,6 +40,11 @@ class LicenseEvent extends Model
             'context' => 'array',
             'occurred_at' => 'datetime',
         ];
+    }
+
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class);
     }
 
     public function license(): BelongsTo
