@@ -28,4 +28,9 @@ class Customer extends Model
     {
         return $this->hasMany(License::class);
     }
+
+    public function events(): HasMany
+    {
+        return $this->hasMany(LicenseEvent::class);
+    }
 }

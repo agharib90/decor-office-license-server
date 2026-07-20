@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
+use App\Http\Controllers\CustomerController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -26,4 +27,7 @@ Route::middleware(['auth', 'vendor.portal'])
     ->group(function () {
         Route::view('/', 'vendor.dashboard')
             ->name('dashboard');
+
+        Route::resource('customers', CustomerController::class)
+            ->except(['destroy']);
     });
