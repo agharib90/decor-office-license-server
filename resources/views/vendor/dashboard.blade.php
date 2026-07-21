@@ -16,7 +16,11 @@
             <strong>العملاء</strong>
             <span class="badge badge-active">متاح الآن</span>
         </a>
-        <article class="card stat"><span>إصدار وإدارة</span><strong>الرخص</strong><span class="muted">المرحلة القادمة</span></article>
+        <a class="card stat" href="{{ route('vendor.licenses.index') }}">
+            <span>إصدار وإدارة</span>
+            <strong>الرخص</strong>
+            <span class="badge badge-active">متاح الآن</span>
+        </a>
         <article class="card stat"><span>متابعة</span><strong>التثبيتات</strong><span class="muted">قيد التخطيط</span></article>
         <article class="card stat"><span>المراجعة والتتبع</span><strong>سجل الأحداث</strong><span class="muted">قيد التخطيط</span></article>
     </section>

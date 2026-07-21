@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\CustomerController;
+use App\Http\Controllers\LicenseController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -29,5 +30,8 @@ Route::middleware(['auth', 'vendor.portal'])
             ->name('dashboard');
 
         Route::resource('customers', CustomerController::class)
+            ->except(['destroy']);
+
+        Route::resource('licenses', LicenseController::class)
             ->except(['destroy']);
     });

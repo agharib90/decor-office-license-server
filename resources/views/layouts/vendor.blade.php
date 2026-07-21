@@ -53,6 +53,17 @@
         .badge { display: inline-flex; align-items: center; border-radius: 999px; padding: 5px 10px; font-size: 12px; font-weight: 700; }
         .badge-active { background: #ecfdf3; color: #067647; }
         .badge-suspended { background: #fef3f2; color: #b42318; }
+        .badge-trial { background: #eff6ff; color: #1d4ed8; }
+        .badge-grace { background: #fffaeb; color: #b54708; }
+        .badge-read-only { background: #f4f3ff; color: #5925dc; }
+        .badge-expired { background: #f2f4f7; color: #475467; }
+        .code { direction: ltr; unicode-bidi: plaintext; font-family: Consolas, monospace; font-size: 12px; overflow-wrap: anywhere; }
+        .notice { margin-bottom: 20px; padding: 14px 16px; border: 1px solid #fedf89; border-radius: 12px; background: #fffaeb; color: #93370d; line-height: 1.7; }
+        .checkbox-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+        .checkbox-item { display: flex; align-items: flex-start; gap: 10px; margin: 0; padding: 14px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; cursor: pointer; }
+        .checkbox-item input { width: auto; margin-top: 3px; }
+        .checkbox-item span { display: grid; gap: 4px; }
+        .checkbox-item small { color: #667085; }
         .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
         .empty { padding: 40px 20px; color: #667085; text-align: center; }
         .pagination { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 18px 20px; border-top: 1px solid #edf0f4; }
@@ -67,7 +78,7 @@
         @media (max-width: 900px) {
             .header-inner { align-items: flex-start; flex-direction: column; padding: 16px 0; }
             .header-actions { width: 100%; justify-content: space-between; flex-wrap: wrap; }
-            .grid-4, .grid-3, .grid-2, .details-list { grid-template-columns: 1fr; }
+            .grid-4, .grid-3, .grid-2, .details-list, .checkbox-grid { grid-template-columns: 1fr; }
             .filters { grid-template-columns: 1fr; }
         }
         @media (max-width: 640px) {
@@ -89,6 +100,7 @@
             <nav aria-label="القائمة الرئيسية">
                 <a href="{{ route('vendor.dashboard') }}" @class(['active' => request()->routeIs('vendor.dashboard')])>لوحة التحكم</a>
                 <a href="{{ route('vendor.customers.index') }}" @class(['active' => request()->routeIs('vendor.customers.*')])>العملاء</a>
+                <a href="{{ route('vendor.licenses.index') }}" @class(['active' => request()->routeIs('vendor.licenses.*')])>التراخيص</a>
             </nav>
             <div class="account">
                 <div>
