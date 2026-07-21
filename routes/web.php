@@ -3,6 +3,7 @@
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\LicenseController;
+use App\Http\Controllers\ProductController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -34,4 +35,11 @@ Route::middleware(['auth', 'vendor.portal'])
 
         Route::resource('licenses', LicenseController::class)
             ->except(['destroy']);
+
+        Route::prefix('catalog')
+            ->name('catalog.')
+            ->group(function () {
+                Route::resource('products', ProductController::class)
+                    ->except(['destroy']);
+            });
     });
