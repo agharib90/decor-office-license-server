@@ -23,6 +23,16 @@ RUN composer install \
     --no-progress \
     --optimize-autoloader
 
+FROM composer:2 AS vendor-development
+
+WORKDIR /app
+
+COPY . .
+RUN composer install \
+    --prefer-dist \
+    --no-interaction \
+    --no-progress
+
 
 FROM php:8.4-fpm-bookworm AS runtime
 RUN apt-get update \
@@ -83,6 +93,12 @@ RUN chmod +x /usr/local/bin/license-server-entrypoint \
 
 ENTRYPOINT ["license-server-entrypoint"]
 CMD ["php-fpm", "-F"]
+
+
+FROM runtime AS development
+
+COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
+COPY --from=vendor-development /app/vendor ./vendor
 
 
 FROM nginx:1.27-alpine AS web
