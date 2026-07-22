@@ -47,12 +47,15 @@
             <div class="card-body">
                 <div class="section-heading">
                     <h2>الوحدات</h2>
-                    <span class="muted">{{ $product->modules->count() }} وحدة</span>
+                    <div class="actions">
+                        <span class="muted">{{ $product->modules->count() }} وحدة</span>
+                        <a class="button button-secondary" href="{{ route('vendor.catalog.products.modules.index', $product) }}">إدارة الوحدات</a>
+                    </div>
                 </div>
             </div>
             <div class="table-wrap">
                 <table>
-                    <thead><tr><th>الكود</th><th>الاسم</th><th>الحالة</th><th>الخطط</th><th>التراخيص</th></tr></thead>
+                    <thead><tr><th>الكود</th><th>الاسم</th><th>الحالة</th><th>الخطط</th><th>التراخيص</th><th></th></tr></thead>
                     <tbody>
                     @forelse ($product->modules as $module)
                         <tr>
@@ -61,9 +64,10 @@
                             <td>{{ $module->is_active ? 'نشطة' : 'غير نشطة' }}</td>
                             <td>{{ $module->plans_count }}</td>
                             <td>{{ $module->licenses_count }}</td>
+                            <td><a class="button button-secondary" href="{{ route('vendor.catalog.modules.show', $module) }}">عرض</a></td>
                         </tr>
                     @empty
-                        <tr><td colspan="5" class="empty">لا توجد وحدات بعد.</td></tr>
+                        <tr><td colspan="6" class="empty">لا توجد وحدات بعد.</td></tr>
                     @endforelse
                     </tbody>
                 </table>

@@ -3,6 +3,7 @@
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\LicenseController;
+use App\Http\Controllers\ModuleController;
 use App\Http\Controllers\ProductController;
 use Illuminate\Support\Facades\Route;
 
@@ -41,5 +42,36 @@ Route::middleware(['auth', 'vendor.portal'])
             ->group(function () {
                 Route::resource('products', ProductController::class)
                     ->except(['destroy']);
+
+                Route::get(
+                    'products/{product}/modules',
+                    [ModuleController::class, 'index'],
+                )->name('products.modules.index');
+
+                Route::get(
+                    'products/{product}/modules/create',
+                    [ModuleController::class, 'create'],
+                )->name('products.modules.create');
+
+                Route::post(
+                    'products/{product}/modules',
+                    [ModuleController::class, 'store'],
+                )->name('products.modules.store');
+
+                Route::get(
+                    'modules/{module}',
+                    [ModuleController::class, 'show'],
+                )->name('modules.show');
+
+                Route::get(
+                    'modules/{module}/edit',
+                    [ModuleController::class, 'edit'],
+                )->name('modules.edit');
+
+                Route::match(
+                    ['put', 'patch'],
+                    'modules/{module}',
+                    [ModuleController::class, 'update'],
+                )->name('modules.update');
             });
     });
