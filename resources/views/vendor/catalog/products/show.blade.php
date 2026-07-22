@@ -78,12 +78,15 @@
             <div class="card-body">
                 <div class="section-heading">
                     <h2>الخطط</h2>
-                    <span class="muted">{{ $product->plans->count() }} خطة</span>
+                    <div class="actions">
+                        <span class="muted">{{ $product->plans->count() }} خطة</span>
+                        <a class="button button-secondary" href="{{ route('vendor.catalog.products.plans.index', $product) }}">إدارة الخطط</a>
+                    </div>
                 </div>
             </div>
             <div class="table-wrap">
                 <table>
-                    <thead><tr><th>الكود</th><th>الاسم</th><th>الحالة</th><th>الوحدات</th><th>التراخيص</th></tr></thead>
+                    <thead><tr><th>الكود</th><th>الاسم</th><th>الحالة</th><th>الوحدات</th><th>التراخيص</th><th></th></tr></thead>
                     <tbody>
                     @forelse ($product->plans as $plan)
                         <tr>
@@ -92,9 +95,10 @@
                             <td>{{ $plan->is_active ? 'نشطة' : 'غير نشطة' }}</td>
                             <td>{{ $plan->modules_count }}</td>
                             <td>{{ $plan->licenses_count }}</td>
+                            <td><a class="button button-secondary" href="{{ route('vendor.catalog.plans.show', $plan) }}">عرض</a></td>
                         </tr>
                     @empty
-                        <tr><td colspan="5" class="empty">لا توجد خطط بعد.</td></tr>
+                        <tr><td colspan="6" class="empty">لا توجد خطط بعد.</td></tr>
                     @endforelse
                     </tbody>
                 </table>
