@@ -17,6 +17,60 @@ class LicenseActivationApiTest extends TestCase
 {
     use RefreshDatabase;
 
+    private string $signingDirectory;
+
+    private string $privateKeyPath;
+
+    private string $publicKeyPath;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->signingDirectory = storage_path(
+            'framework/testing/activation-signing-'.Str::uuid(),
+        );
+        $this->privateKeyPath =
+            $this->signingDirectory.'/private.key';
+        $this->publicKeyPath =
+            $this->signingDirectory.'/public.key';
+
+        config([
+            'license.signing.private_key_path' =>
+                $this->privateKeyPath,
+            'license.signing.public_key_path' =>
+                $this->publicKeyPath,
+            'license.lease.days' => 14,
+        ]);
+
+        $keyPair = sodium_crypto_sign_keypair();
+
+        mkdir($this->signingDirectory, 0700, true);
+
+        file_put_contents(
+            $this->privateKeyPath,
+            base64_encode(
+                sodium_crypto_sign_secretkey($keyPair),
+            ),
+        );
+
+        file_put_contents(
+            $this->publicKeyPath,
+            base64_encode(
+                sodium_crypto_sign_publickey($keyPair),
+            ),
+        );
+    }
+
+    protected function tearDown(): void
+    {
+        @unlink($this->privateKeyPath);
+        @unlink($this->publicKeyPath);
+        @rmdir($this->signingDirectory);
+
+        parent::tearDown();
+    }
+
     public function test_activation_request_is_validated_and_audited(): void
     {
         $this->postJson(route('api.v1.activate'), [])
@@ -49,7 +103,19 @@ class LicenseActivationApiTest extends TestCase
             ->assertJsonPath('data.license.max_users', 10)
             ->assertJsonPath('data.product.code', $license->product->code)
             ->assertJsonPath('data.modules.0', $moduleA->code)
-            ->assertJsonPath('data.modules.1', $moduleB->code);
+            ->assertJsonPath('data.modules.1', $moduleB->code)
+            ->assertJsonStructure([
+                'data' => [
+                    'lease' => [
+                        'algorithm',
+                        'key_id',
+                        'payload',
+                        'signature',
+                        'issued_at',
+                        'valid_until',
+                    ],
+                ],
+            ]);
 
         $installation = LicenseInstallation::query()->firstOrFail();
 
@@ -300,6 +366,34 @@ class LicenseActivationApiTest extends TestCase
             ->assertStatus(429);
     }
 
+    public function test_activation_fails_safely_when_signing_key_is_missing(): void
+    {
+        [$license] = $this->createLicense();
+
+        @unlink($this->privateKeyPath);
+
+        $this->postJson(
+            route('api.v1.activate'),
+            $this->payload($license, (string) Str::uuid()),
+        )
+            ->assertStatus(503)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath(
+                'error.code',
+                'SIGNING_UNAVAILABLE',
+            );
+
+        $this->assertDatabaseCount(
+            'license_installations',
+            0,
+        );
+
+        $this->assertDatabaseHas('license_events', [
+            'license_id' => $license->id,
+            'event_type' => 'activation.failed',
+            'outcome' => LicenseEvent::OUTCOME_FAILURE,
+        ]);
+    }
     private function createLicense(string $suffix = 'A'): array
     {
         $customer = Customer::query()->create([

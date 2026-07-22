@@ -3,18 +3,23 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Exceptions\LicenseSigningException;
 use App\Http\Requests\Api\ActivateLicenseRequest;
 use App\Models\Customer;
 use App\Models\License;
 use App\Models\LicenseEvent;
 use App\Models\LicenseInstallation;
+use App\Services\Licensing\LicenseLeaseSigner;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class LicenseActivationController extends Controller
 {
-    public function store(ActivateLicenseRequest $request): JsonResponse
+    public function store(
+        ActivateLicenseRequest $request,
+        LicenseLeaseSigner $leaseSigner,
+    ): JsonResponse
     {
         $requestId = (string) Str::uuid();
         $data = $request->validated();
@@ -122,12 +127,14 @@ class LicenseActivationController extends Controller
             );
         }
 
-        $result = DB::transaction(function () use (
-            $request,
-            $requestId,
-            $data,
-            $license,
-        ): array|JsonResponse {
+        try {
+            $result = DB::transaction(function () use (
+                $request,
+                $requestId,
+                $data,
+                $license,
+                $leaseSigner,
+            ): array|JsonResponse {
             $installation = LicenseInstallation::query()
                 ->where('installation_id', $data['installation_id'])
                 ->lockForUpdate()
@@ -201,6 +208,12 @@ class LicenseActivationController extends Controller
                 ->pluck('code')
                 ->values()
                 ->all();
+            $lease = $leaseSigner->issue(
+                $license,
+                $installation,
+                $moduleCodes,
+                $seenAt,
+            );
 
             LicenseEvent::query()->create([
                 'customer_id' => $license->customer_id,
@@ -223,6 +236,8 @@ class LicenseActivationController extends Controller
                     'product_code' => $license->product->code,
                     'license_status' => $license->status,
                     'access_mode' => $this->accessMode($license),
+                    'lease_key_id' => $lease['key_id'],
+                    'lease_valid_until' => $lease['valid_until'],
                     'module_codes' => $moduleCodes,
                 ],
                 'occurred_at' => $seenAt,
@@ -232,9 +247,23 @@ class LicenseActivationController extends Controller
                 'installation' => $installation,
                 'created' => $created,
                 'module_codes' => $moduleCodes,
+                'lease' => $lease,
                 'seen_at' => $seenAt,
             ];
-        });
+            });
+        } catch (LicenseSigningException $exception) {
+            report($exception);
+
+            return $this->failure(
+                request: $request,
+                requestId: $requestId,
+                code: 'SIGNING_UNAVAILABLE',
+                message: 'خدمة توقيع الترخيص غير متاحة حاليًا.',
+                status: 503,
+                license: $license,
+                context: ['reason' => 'signing_unavailable'],
+            );
+        }
 
         if ($result instanceof JsonResponse) {
             return $result;
@@ -268,6 +297,7 @@ class LicenseActivationController extends Controller
                     'name' => $license->plan?->name_ar,
                 ],
                 'modules' => $result['module_codes'],
+                'lease' => $result['lease'],
             ],
             'request_id' => $requestId,
         ], $result['created'] ? 201 : 200);
