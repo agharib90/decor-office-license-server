@@ -41,5 +41,31 @@ class AppServiceProvider extends ServiceProvider
                 ];
             },
         );
+
+        RateLimiter::for(
+            'license-heartbeat',
+            function (Request $request): array {
+                $installationId = Str::lower(
+                    trim(
+                        (string) $request->input(
+                            'installation_id',
+                        ),
+                    ),
+                );
+
+                return [
+                    Limit::perMinute(60)
+                        ->by('heartbeat-ip:'.$request->ip()),
+                    Limit::perMinute(10)
+                        ->by(
+                            'heartbeat-installation:'
+                            .hash(
+                                'sha256',
+                                $installationId,
+                            ),
+                        ),
+                ];
+            },
+        );
     }
 }

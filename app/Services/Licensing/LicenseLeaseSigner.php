@@ -2,6 +2,7 @@
 
 namespace App\Services\Licensing;
 
+use App\Exceptions\InvalidLicenseLeaseException;
 use App\Exceptions\LicenseSigningException;
 use App\Models\License;
 use App\Models\LicenseInstallation;
@@ -95,6 +96,161 @@ class LicenseLeaseSigner
         ];
     }
 
+    public function verify(
+        string $payload,
+        string $signature,
+        ?CarbonInterface $now = null,
+    ): array {
+        $decodedSignature =
+            $this->base64UrlDecode($signature);
+
+        if (
+            $decodedSignature === false
+            || strlen($decodedSignature)
+                !== SODIUM_CRYPTO_SIGN_BYTES
+        ) {
+            throw new InvalidLicenseLeaseException(
+                'LEASE_INVALID',
+                'توقيع Lease غير صالح.',
+            );
+        }
+
+        try {
+            $valid = sodium_crypto_sign_verify_detached(
+                $decodedSignature,
+                $payload,
+                $this->publicKey(),
+            );
+        } catch (SodiumException $exception) {
+            throw new LicenseSigningException(
+                'Could not verify the license lease.',
+                previous: $exception,
+            );
+        }
+
+        if (! $valid) {
+            throw new InvalidLicenseLeaseException(
+                'LEASE_INVALID',
+                'توقيع Lease غير صالح.',
+            );
+        }
+
+        $decodedPayload =
+            $this->base64UrlDecode($payload);
+
+        if ($decodedPayload === false) {
+            throw new InvalidLicenseLeaseException(
+                'LEASE_INVALID',
+                'بيانات Lease غير صالحة.',
+            );
+        }
+
+        try {
+            $claims = json_decode(
+                $decodedPayload,
+                true,
+                flags: JSON_THROW_ON_ERROR,
+            );
+        } catch (JsonException $exception) {
+            throw new InvalidLicenseLeaseException(
+                'LEASE_INVALID',
+                'بيانات Lease غير صالحة.',
+            );
+        }
+
+        if (! is_array($claims)) {
+            throw new InvalidLicenseLeaseException(
+                'LEASE_INVALID',
+                'بيانات Lease غير صالحة.',
+            );
+        }
+
+        foreach ([
+            'schema_version',
+            'issuer',
+            'key_id',
+            'installation_id',
+            'license_id',
+            'product_code',
+            'issued_at',
+            'valid_until',
+        ] as $requiredClaim) {
+            if (
+                ! array_key_exists($requiredClaim, $claims)
+                || $claims[$requiredClaim] === ''
+                || $claims[$requiredClaim] === null
+            ) {
+                throw new InvalidLicenseLeaseException(
+                    'LEASE_INVALID',
+                    'بيانات Lease غير مكتملة.',
+                );
+            }
+        }
+
+        if ((int) $claims['schema_version'] !== 1) {
+            throw new InvalidLicenseLeaseException(
+                'LEASE_INVALID',
+                'إصدار Lease غير مدعوم.',
+            );
+        }
+
+        if (! hash_equals(
+            (string) config(
+                'license.lease.issuer',
+                'decor-office-license-server',
+            ),
+            (string) $claims['issuer'],
+        )) {
+            throw new InvalidLicenseLeaseException(
+                'LEASE_INVALID',
+                'جهة إصدار Lease غير صحيحة.',
+            );
+        }
+
+        if (! hash_equals(
+            $this->keyId(),
+            (string) $claims['key_id'],
+        )) {
+            throw new InvalidLicenseLeaseException(
+                'LEASE_KEY_UNKNOWN',
+                'مفتاح توقيع Lease غير معروف.',
+            );
+        }
+
+        try {
+            $issuedAt = CarbonImmutable::parse(
+                (string) $claims['issued_at'],
+            )->utc();
+            $validUntil = CarbonImmutable::parse(
+                (string) $claims['valid_until'],
+            )->utc();
+        } catch (\Throwable $exception) {
+            throw new InvalidLicenseLeaseException(
+                'LEASE_INVALID',
+                'تواريخ Lease غير صالحة.',
+            );
+        }
+
+        if ($validUntil->lessThanOrEqualTo($issuedAt)) {
+            throw new InvalidLicenseLeaseException(
+                'LEASE_INVALID',
+                'مدة Lease غير صالحة.',
+            );
+        }
+
+        $now = $now === null
+            ? CarbonImmutable::now('UTC')
+            : CarbonImmutable::instance($now)->utc();
+
+        if ($now->greaterThan($validUntil)) {
+            throw new InvalidLicenseLeaseException(
+                'LEASE_EXPIRED',
+                'انتهت صلاحية Lease.',
+            );
+        }
+
+        return $claims;
+    }
     public function keyId(): string
     {
         return 'ed25519:'.substr(
@@ -192,6 +348,34 @@ class LicenseLeaseSigner
 
     private function publicKey(): string
     {
+        $path = (string) config(
+            'license.signing.public_key_path',
+        );
+
+        if ($path !== '' && is_file($path)) {
+            $encoded = file_get_contents($path);
+
+            if ($encoded === false) {
+                throw new LicenseSigningException(
+                    'The license signing public key could not be read.',
+                );
+            }
+
+            $key = base64_decode(trim($encoded), true);
+
+            if (
+                $key === false
+                || strlen($key)
+                    !== SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES
+            ) {
+                throw new LicenseSigningException(
+                    'The license signing public key is invalid.',
+                );
+            }
+
+            return $key;
+        }
+
         try {
             return sodium_crypto_sign_publickey_from_secretkey(
                 $this->privateKey(),
@@ -209,6 +393,20 @@ class LicenseLeaseSigner
         return rtrim(
             strtr(base64_encode($value), '+/', '-_'),
             '=',
+        );
+    }
+    private function base64UrlDecode(
+        string $value,
+    ): string|false {
+        $padding = strlen($value) % 4;
+
+        if ($padding !== 0) {
+            $value .= str_repeat('=', 4 - $padding);
+        }
+
+        return base64_decode(
+            strtr($value, '-_', '+/'),
+            true,
         );
     }
 }
