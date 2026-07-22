@@ -10,6 +10,8 @@ class LicenseInstallation extends Model
 {
     public const STATUS_ACTIVE = 'active';
 
+    public const STATUS_DISABLED = 'disabled';
+
     public const STATUS_REVOKED = 'revoked';
 
     public const STATUS_TRANSFERRED = 'transferred';
