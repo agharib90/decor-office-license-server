@@ -7,6 +7,7 @@ use App\Http\Controllers\LicenseInstallationController;
 use App\Http\Controllers\ModuleController;
 use App\Http\Controllers\PlanController;
 use App\Http\Controllers\ProductController;
+use App\Http\Controllers\VendorDashboardController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -30,7 +31,7 @@ Route::middleware(['auth', 'vendor.portal'])
     ->prefix('vendor')
     ->name('vendor.')
     ->group(function () {
-        Route::view('/', 'vendor.dashboard')
+        Route::get('/', VendorDashboardController::class)
             ->name('dashboard');
 
         Route::resource('customers', CustomerController::class)

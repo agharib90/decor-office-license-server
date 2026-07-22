@@ -88,6 +88,7 @@
             nav { width: 100%; overflow-x: auto; }
         }
     </style>
+    @stack('styles')
 </head>
 <body>
 <header>
