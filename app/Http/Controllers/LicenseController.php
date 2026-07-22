@@ -241,7 +241,7 @@ class LicenseController extends Controller
                 $query->where('status', Customer::STATUS_ACTIVE);
 
                 if ($license !== null) {
-                    $query->orWhereKey($license->customer_id);
+                    $query->orWhere('id', $license->customer_id);
                 }
             })
             ->orderBy('name')
@@ -252,7 +252,7 @@ class LicenseController extends Controller
                 $query->where('is_active', true);
 
                 if ($license !== null) {
-                    $query->orWhereKey($license->product_id);
+                    $query->orWhere('id', $license->product_id);
                 }
             })
             ->orderBy('name_ar')
@@ -264,7 +264,7 @@ class LicenseController extends Controller
                 $query->where('is_active', true);
 
                 if ($license !== null) {
-                    $query->orWhereKey($license->plan_id);
+                    $query->orWhere('id', $license->plan_id);
                 }
             })
             ->orderBy('name_ar')

@@ -3,6 +3,9 @@
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\LicenseController;
+use App\Http\Controllers\ModuleController;
+use App\Http\Controllers\PlanController;
+use App\Http\Controllers\ProductController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -34,4 +37,73 @@ Route::middleware(['auth', 'vendor.portal'])
 
         Route::resource('licenses', LicenseController::class)
             ->except(['destroy']);
+
+        Route::prefix('catalog')
+            ->name('catalog.')
+            ->group(function () {
+                Route::resource('products', ProductController::class)
+                    ->except(['destroy']);
+
+                Route::get(
+                    'products/{product}/modules',
+                    [ModuleController::class, 'index'],
+                )->name('products.modules.index');
+
+                Route::get(
+                    'products/{product}/modules/create',
+                    [ModuleController::class, 'create'],
+                )->name('products.modules.create');
+
+                Route::post(
+                    'products/{product}/modules',
+                    [ModuleController::class, 'store'],
+                )->name('products.modules.store');
+
+                Route::get(
+                    'modules/{module}',
+                    [ModuleController::class, 'show'],
+                )->name('modules.show');
+
+                Route::get(
+                    'modules/{module}/edit',
+                    [ModuleController::class, 'edit'],
+                )->name('modules.edit');
+
+                Route::match(
+                    ['put', 'patch'],
+                    'modules/{module}',
+                    [ModuleController::class, 'update'],
+                )->name('modules.update');
+
+                Route::get(
+                    'products/{product}/plans',
+                    [PlanController::class, 'index'],
+                )->name('products.plans.index');
+
+                Route::get(
+                    'products/{product}/plans/create',
+                    [PlanController::class, 'create'],
+                )->name('products.plans.create');
+
+                Route::post(
+                    'products/{product}/plans',
+                    [PlanController::class, 'store'],
+                )->name('products.plans.store');
+
+                Route::get(
+                    'plans/{plan}',
+                    [PlanController::class, 'show'],
+                )->name('plans.show');
+
+                Route::get(
+                    'plans/{plan}/edit',
+                    [PlanController::class, 'edit'],
+                )->name('plans.edit');
+
+                Route::match(
+                    ['put', 'patch'],
+                    'plans/{plan}',
+                    [PlanController::class, 'update'],
+                )->name('plans.update');
+            });
     });

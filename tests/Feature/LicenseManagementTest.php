@@ -173,6 +173,26 @@ class LicenseManagementTest extends TestCase
             $license->modules()->pluck('modules.id')->all(),
         );
     }
+    public function test_edit_page_opens_with_suspended_customer_and_inactive_catalog_links(): void
+    {
+        $admin = $this->createAdmin();
+        [$customer, $product, $plan, $module] = $this->createCatalog('I');
+        $license = $this->createLicense($customer, $product, $plan);
+        $license->modules()->sync([$module->id]);
+
+        $customer->update(['status' => Customer::STATUS_SUSPENDED]);
+        $product->update(['is_active' => false]);
+        $plan->update(['is_active' => false]);
+        $module->update(['is_active' => false]);
+
+        $this->actingAs($admin)
+            ->get(route('vendor.licenses.edit', $license))
+            ->assertOk()
+            ->assertSee($customer->name)
+            ->assertSee($product->name_ar)
+            ->assertSee($plan->name_ar)
+            ->assertSee($module->name_ar);
+    }
     public function test_license_show_page_displays_installations_modules_and_events(): void
     {
         $admin = $this->createAdmin();

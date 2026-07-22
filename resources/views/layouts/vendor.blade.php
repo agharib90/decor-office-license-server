@@ -101,6 +101,7 @@
                 <a href="{{ route('vendor.dashboard') }}" @class(['active' => request()->routeIs('vendor.dashboard')])>لوحة التحكم</a>
                 <a href="{{ route('vendor.customers.index') }}" @class(['active' => request()->routeIs('vendor.customers.*')])>العملاء</a>
                 <a href="{{ route('vendor.licenses.index') }}" @class(['active' => request()->routeIs('vendor.licenses.*')])>التراخيص</a>
+                <a href="{{ route('vendor.catalog.products.index') }}" @class(['active' => request()->routeIs('vendor.catalog.*')])>الكتالوج</a>
             </nav>
             <div class="account">
                 <div>
