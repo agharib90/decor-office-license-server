@@ -67,5 +67,33 @@ class AppServiceProvider extends ServiceProvider
                 ];
             },
         );
+        RateLimiter::for(
+            'license-deactivation',
+            function (Request $request): array {
+                $installationId = Str::lower(
+                    trim(
+                        (string) $request->input(
+                            'installation_id',
+                        ),
+                    ),
+                );
+
+                return [
+                    Limit::perMinute(60)
+                        ->by(
+                            'deactivation-ip:'
+                            .$request->ip(),
+                        ),
+                    Limit::perMinute(5)
+                        ->by(
+                            'deactivation-installation:'
+                            .hash(
+                                'sha256',
+                                $installationId,
+                            ),
+                        ),
+                ];
+            },
+        );
     }
 }
