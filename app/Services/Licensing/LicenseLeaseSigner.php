@@ -34,14 +34,8 @@ class LicenseLeaseSigner
             $moduleCodes,
         )));
 
-        $payloadData = [
-            'schema_version' => 1,
-            'issuer' => (string) config(
-                'license.lease.issuer',
-                'decor-office-license-server',
-            ),
+        $signed = $this->signClaims([
             'lease_id' => (string) Str::uuid(),
-            'key_id' => $this->keyId(),
             'installation_id' => $installation->installation_id,
             'license_id' => $license->license_id,
             'product_code' => $license->product->code,
@@ -56,7 +50,24 @@ class LicenseLeaseSigner
             'modules' => $moduleCodes,
             'issued_at' => $issuedAt->toIso8601String(),
             'valid_until' => $validUntil->toIso8601String(),
-        ];
+        ]);
+
+        return array_merge($signed, [
+            'issued_at' => $issuedAt->toIso8601String(),
+            'valid_until' => $validUntil->toIso8601String(),
+        ]);
+    }
+
+    public function signClaims(array $claims): array
+    {
+        $payloadData = array_merge($claims, [
+            'schema_version' => 1,
+            'issuer' => (string) config(
+                'license.lease.issuer',
+                'decor-office-license-server',
+            ),
+            'key_id' => $this->keyId(),
+        ]);
 
         try {
             $json = json_encode(
@@ -67,7 +78,7 @@ class LicenseLeaseSigner
             );
         } catch (JsonException $exception) {
             throw new LicenseSigningException(
-                'Could not encode the license lease payload.',
+                'Could not encode the signed license payload.',
                 previous: $exception,
             );
         }
@@ -81,7 +92,7 @@ class LicenseLeaseSigner
             );
         } catch (SodiumException $exception) {
             throw new LicenseSigningException(
-                'Could not sign the license lease.',
+                'Could not sign the license payload.',
                 previous: $exception,
             );
         }
@@ -91,8 +102,6 @@ class LicenseLeaseSigner
             'key_id' => $payloadData['key_id'],
             'payload' => $encodedPayload,
             'signature' => $this->base64UrlEncode($signature),
-            'issued_at' => $payloadData['issued_at'],
-            'valid_until' => $payloadData['valid_until'],
         ];
     }
 
