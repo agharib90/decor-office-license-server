@@ -34,11 +34,19 @@ class OfflineActivationRequest extends Model
         'generated_at',
         'imported_at',
         'payload',
+        'license_id',
+        'license_installation_id',
+        'issued_by',
+        'issued_at',
+        'license_filename',
+        'license_file_sha256',
+        'issued_file_contents',
     ];
 
     protected $hidden = [
         'device_public_key',
         'payload',
+        'issued_file_contents',
     ];
 
     protected function casts(): array
@@ -47,6 +55,7 @@ class OfflineActivationRequest extends Model
             'generated_at' => 'datetime',
             'imported_at' => 'datetime',
             'payload' => 'array',
+            'issued_at' => 'datetime',
         ];
     }
 
@@ -58,5 +67,23 @@ class OfflineActivationRequest extends Model
     public function importedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'imported_by');
+    }
+
+    public function license(): BelongsTo
+    {
+        return $this->belongsTo(License::class);
+    }
+
+    public function installation(): BelongsTo
+    {
+        return $this->belongsTo(
+            LicenseInstallation::class,
+            'license_installation_id',
+        );
+    }
+
+    public function issuedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'issued_by');
     }
 }

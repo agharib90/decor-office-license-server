@@ -57,6 +57,7 @@
                         <th>الجهاز</th>
                         <th>نوع التشغيل</th>
                         <th>الحالة</th>
+                        <th>الرخصة المرتبطة</th>
                         <th>تاريخ الطلب</th>
                         <th>تاريخ الاستيراد</th>
                     </tr>
@@ -72,11 +73,19 @@
                             <td>{{ $activationRequest->machine_name ?: 'غير معروف' }}<div class="muted">{{ $activationRequest->application_version ?: 'إصدار غير معروف' }}</div></td>
                             <td>{{ $deploymentLabels[$activationRequest->deployment_mode] ?? $activationRequest->deployment_mode }}</td>
                             <td>{{ $statusLabels[$activationRequest->status] ?? $activationRequest->status }}</td>
+                            <td>
+                                @if ($activationRequest->license)
+                                    <a class="code" href="{{ route('vendor.licenses.show', $activationRequest->license) }}">{{ $activationRequest->license->license_id }}</a>
+                                    <div class="muted">{{ $activationRequest->license->customer?->name }}</div>
+                                @else
+                                    <span class="muted">لم يتم الربط</span>
+                                @endif
+                            </td>
                             <td>{{ $activationRequest->generated_at->format('Y-m-d H:i') }}</td>
                             <td>{{ $activationRequest->imported_at->format('Y-m-d H:i') }}<div class="muted">{{ $activationRequest->importedBy?->name ?? 'النظام' }}</div></td>
                         </tr>
                     @empty
-                        <tr><td colspan="7" class="empty">لا توجد طلبات تفعيل مستوردة حتى الآن.</td></tr>
+                        <tr><td colspan="8" class="empty">لا توجد طلبات تفعيل مستوردة حتى الآن.</td></tr>
                     @endforelse
                 </tbody>
             </table>

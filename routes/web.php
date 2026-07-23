@@ -61,6 +61,16 @@ Route::middleware(['auth', 'vendor.portal'])
             [OfflineActivationRequestController::class, 'show'],
         )->name('offline-activation-requests.show');
 
+        Route::post(
+            'offline-activation-requests/{offlineActivationRequest}/issue',
+            [OfflineActivationRequestController::class, 'issue'],
+        )->name('offline-activation-requests.issue');
+
+        Route::get(
+            'offline-activation-requests/{offlineActivationRequest}/download',
+            [OfflineActivationRequestController::class, 'download'],
+        )->name('offline-activation-requests.download');
+
             Route::get('licenses/{license}/installations/create', [LicenseInstallationController::class, 'create'])
                 ->name('licenses.installations.create');
             Route::post('licenses/{license}/installations', [LicenseInstallationController::class, 'store'])

@@ -47,10 +47,77 @@
         </div></div>
     </section>
 
-    <section class="card">
-        <div class="card-body">
-            <div class="section-heading"><h2>الخطوة التالية</h2></div>
-            <p>الطلب محفوظ الآن للمراجعة فقط. ربطه بترخيص العميل وإنشاء ملف الرخصة المشفّر سيتم إضافته في المرحلة التالية.</p>
-        </div>
-    </section>
+    @if ($activationRequest->status === \App\Models\OfflineActivationRequest::STATUS_PENDING)
+        <section class="card">
+            <div class="card-body">
+                <div class="section-heading">
+                    <div>
+                        <h2>ربط الطلب وإصدار الرخصة</h2>
+                        <p>اختر ترخيصًا مطابقًا للمنتج ونوع التشغيل. سيتم إنشاء التثبيت وتوقيع الرخصة ثم تشفيرها لمفتاح هذا الجهاز فقط.</p>
+                    </div>
+                </div>
+
+                @if ($licenseOptions->isEmpty())
+                    <div class="empty">لا يوجد ترخيص صالح ومطابق لهذا الطلب حاليًا.</div>
+                @else
+                    <form method="POST" action="{{ route('vendor.offline-activation-requests.issue', $activationRequest) }}">
+                        @csrf
+                        <div style="max-width: 720px; margin-bottom: 16px;">
+                            <label for="license_id">ترخيص العميل</label>
+                            <select id="license_id" name="license_id" required>
+                                <option value="">اختر الترخيص</option>
+                                @foreach ($licenseOptions as $license)
+                                    <option value="{{ $license->id }}" @selected((int) old('license_id') === $license->id)>
+                                        {{ $license->customer->name }} — {{ $license->license_id }} — {{ $license->plan?->name_ar ?? $license->plan?->code }}
+                                    </option>
+                                @endforeach
+                            </select>
+                            @error('license_id')
+                                <div class="error">{{ $message }}</div>
+                            @enderror
+                        </div>
+
+                        <div class="actions">
+                            <button class="button button-primary" type="submit" onclick="return confirm('سيتم ربط هذا الطلب بالترخيص المختار وإصدار ملف رخصة نهائي. هل تريد المتابعة؟')">إصدار ملف الرخصة</button>
+                        </div>
+                    </form>
+                @endif
+            </div>
+        </section>
+    @elseif ($activationRequest->status === \App\Models\OfflineActivationRequest::STATUS_ISSUED)
+        <section class="grid grid-2" style="align-items: start;">
+            <div class="card"><div class="card-body">
+                <div class="section-heading"><h2>الرخصة المرتبطة</h2></div>
+                <dl class="details-list">
+                    <div><dt>العميل</dt><dd>{{ $activationRequest->license?->customer?->name ?? 'غير متاح' }}</dd></div>
+                    <div><dt>معرّف الرخصة</dt><dd class="code">{{ $activationRequest->license?->license_id ?? 'غير متاح' }}</dd></div>
+                    <div><dt>الخطة</dt><dd>{{ $activationRequest->license?->plan?->name_ar ?? $activationRequest->license?->plan?->code ?? 'غير متاح' }}</dd></div>
+                    <div><dt>معرّف التثبيت</dt><dd class="code">{{ $activationRequest->installation?->installation_id ?? $activationRequest->installation_id }}</dd></div>
+                    <div><dt>أصدرها</dt><dd>{{ $activationRequest->issuedBy?->name ?? 'النظام' }}</dd></div>
+                    <div><dt>تاريخ الإصدار</dt><dd>{{ $activationRequest->issued_at?->format('Y-m-d H:i:s') ?? 'غير متاح' }}</dd></div>
+                </dl>
+            </div></div>
+
+            <div class="card"><div class="card-body">
+                <div class="section-heading"><h2>ملف الرخصة</h2></div>
+                <dl class="details-list">
+                    <div><dt>اسم الملف</dt><dd class="code">{{ $activationRequest->license_filename }}</dd></div>
+                    <div><dt>SHA-256</dt><dd class="code" style="overflow-wrap:anywhere">{{ $activationRequest->license_file_sha256 }}</dd></div>
+                </dl>
+                <div class="actions" style="margin-top: 16px;">
+                    <a class="button button-primary" href="{{ route('vendor.offline-activation-requests.download', $activationRequest) }}">تنزيل ملف الرخصة المشفّر</a>
+                    @if ($activationRequest->license)
+                        <a class="button button-secondary" href="{{ route('vendor.licenses.show', $activationRequest->license) }}">فتح الترخيص</a>
+                    @endif
+                </div>
+            </div></div>
+        </section>
+    @else
+        <section class="card">
+            <div class="card-body">
+                <div class="section-heading"><h2>الطلب مغلق</h2></div>
+                <p>لا يمكن إصدار ملف رخصة من الحالة الحالية لهذا الطلب.</p>
+            </div>
+        </section>
+    @endif
 @endsection
