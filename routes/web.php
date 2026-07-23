@@ -4,6 +4,7 @@ use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\LicenseController;
 use App\Http\Controllers\LicenseInstallationController;
+use App\Http\Controllers\OfflineActivationRequestController;
 use App\Http\Controllers\ModuleController;
 use App\Http\Controllers\PlanController;
 use App\Http\Controllers\ProductController;
@@ -39,6 +40,26 @@ Route::middleware(['auth', 'vendor.portal'])
 
         Route::resource('licenses', LicenseController::class)
             ->except(['destroy']);
+
+        Route::get(
+            'offline-activation-requests',
+            [OfflineActivationRequestController::class, 'index'],
+        )->name('offline-activation-requests.index');
+
+        Route::get(
+            'offline-activation-requests/create',
+            [OfflineActivationRequestController::class, 'create'],
+        )->name('offline-activation-requests.create');
+
+        Route::post(
+            'offline-activation-requests',
+            [OfflineActivationRequestController::class, 'store'],
+        )->name('offline-activation-requests.store');
+
+        Route::get(
+            'offline-activation-requests/{offlineActivationRequest}',
+            [OfflineActivationRequestController::class, 'show'],
+        )->name('offline-activation-requests.show');
 
             Route::get('licenses/{license}/installations/create', [LicenseInstallationController::class, 'create'])
                 ->name('licenses.installations.create');
