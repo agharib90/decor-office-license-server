@@ -13,6 +13,15 @@ class License extends Model
 
     public const MODEL_PERPETUAL = 'perpetual';
 
+    public const DEPLOYMENT_LOCAL_HARDWARE =
+        'local_hardware';
+
+    public const DEPLOYMENT_HOSTED_MANAGED =
+        'hosted_managed';
+
+    public const DEPLOYMENT_HOSTED_CUSTOMER_SERVER =
+        'hosted_customer_server';
+
     public const STATUS_TRIAL = 'trial';
 
     public const STATUS_ACTIVE = 'active';
@@ -25,12 +34,17 @@ class License extends Model
 
     public const STATUS_EXPIRED = 'expired';
 
+    protected $attributes = [
+        'deployment_mode' => self::DEPLOYMENT_LOCAL_HARDWARE,
+    ];
+
     protected $fillable = [
         'license_id',
         'customer_id',
         'product_id',
         'plan_id',
         'license_model',
+        'deployment_mode',
         'status',
         'max_users',
         'starts_at',
@@ -42,6 +56,14 @@ class License extends Model
         'metadata',
     ];
 
+    public static function deploymentModes(): array
+    {
+        return [
+            self::DEPLOYMENT_LOCAL_HARDWARE,
+            self::DEPLOYMENT_HOSTED_MANAGED,
+            self::DEPLOYMENT_HOSTED_CUSTOMER_SERVER,
+        ];
+    }
     protected function casts(): array
     {
         return [
