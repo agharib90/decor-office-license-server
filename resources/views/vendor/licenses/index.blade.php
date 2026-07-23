@@ -8,7 +8,10 @@
             <h1>إدارة التراخيص</h1>
             <p>البحث في التراخيص ومراجعة حالتها والعملاء والمنتجات والخطط المرتبطة بها.</p>
         </div>
-        <a class="button button-primary" href="{{ route('vendor.licenses.create') }}">إضافة ترخيص</a>
+        <div class="actions">
+            <a class="button button-secondary" href="{{ route('vendor.offline-activation-requests.index') }}">طلبات التفعيل</a>
+            <a class="button button-primary" href="{{ route('vendor.licenses.create') }}">إضافة ترخيص</a>
+        </div>
     </section>
 
     <section class="card" style="margin-bottom: 20px;">
