@@ -8,6 +8,7 @@ use App\Models\OfflineActivationRequest;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use JsonException;
+use RuntimeException;
 
 class OfflineLicenseIssuer
 {
@@ -23,11 +24,25 @@ class OfflineLicenseIssuer
         OfflineActivationRequest $activationRequest,
     ): array {
         $license->loadMissing([
+            'customer',
             'product',
             'plan',
             'modules',
         ]);
 
+        if ($license->customer === null) {
+            throw new RuntimeException(
+                'لا يمكن إصدار ملف رخصة دون عميل مرتبط.',
+            );
+        }
+
+        if ($license->starts_at === null || $license->expires_at === null) {
+            throw new RuntimeException(
+                'صيغة عميل Decor Office الحالية تتطلب تاريخ بداية وانتهاء للرخصة.',
+            );
+        }
+
+        $status = $this->clientStatus($license->status);
         $issuedAt = CarbonImmutable::now('UTC');
         $moduleCodes = $license->modules
             ->pluck('code')
@@ -40,48 +55,29 @@ class OfflineLicenseIssuer
             ->recipientKeyIdFromBase64(
                 $activationRequest->device_public_key,
             );
+        $documentId = (string) Str::uuid();
 
-        $claims = [
-            'license_file_id' => (string) Str::uuid(),
-            'request_id' => $activationRequest->request_id,
+        $documentPayload = [
+            'document_id' => $documentId,
             'license_id' => $license->license_id,
             'installation_id' => $installation->installation_id,
-            'product_code' => $license->product->code,
-            'deployment_mode' => $license->deployment_mode,
-            'device_fingerprint' =>
-                $activationRequest->device_fingerprint,
-            'device_key_id' => $deviceKeyId,
-            'plan_code' => $license->plan?->code,
+            'customer_id' =>
+                (string) $license->customer->customer_code,
+            'customer_name' => $license->customer->name,
+            'plan' => $license->plan?->code ?? 'custom',
             'license_model' => $license->license_model,
-            'license_status' => $license->status,
-            'access_mode' => $license->status
-                === License::STATUS_READ_ONLY
-                    ? 'read_only'
-                    : 'full',
+            'status' => $status,
             'max_users' => $license->max_users,
             'modules' => $moduleCodes,
+            'issued_at' => $issuedAt->toIso8601String(),
             'starts_at' => $license->starts_at
-                ?->copy()
+                ->copy()
                 ->utc()
                 ->toIso8601String(),
             'expires_at' => $license->expires_at
-                ?->copy()
+                ->copy()
                 ->utc()
                 ->toIso8601String(),
-            'grace_ends_at' => $license->grace_ends_at
-                ?->copy()
-                ->utc()
-                ->toIso8601String(),
-            'effective_expires_at' =>
-                $license->status === License::STATUS_GRACE
-                    ? $license->grace_ends_at
-                        ?->copy()
-                        ->utc()
-                        ->toIso8601String()
-                    : $license->expires_at
-                        ?->copy()
-                        ->utc()
-                        ->toIso8601String(),
             'maintenance_expires_at' =>
                 $license->maintenance_expires_at
                     ?->copy()
@@ -89,10 +85,11 @@ class OfflineLicenseIssuer
                     ->toIso8601String(),
             'version_entitlement' =>
                 $license->version_entitlement,
-            'issued_at' => $issuedAt->toIso8601String(),
         ];
 
-        $signedLicense = $this->signer->signClaims($claims);
+        $signedLicense = $this->signer->signDocument(
+            $documentPayload,
+        );
 
         $payload = [
             'schema_version' => 1,
@@ -121,7 +118,7 @@ class OfflineLicenseIssuer
                 | JSON_UNESCAPED_UNICODE,
             );
         } catch (JsonException $exception) {
-            throw new \RuntimeException(
+            throw new RuntimeException(
                 'تعذّر تجهيز ملف الرخصة للتنزيل.',
                 previous: $exception,
             );
@@ -147,9 +144,24 @@ class OfflineLicenseIssuer
             'contents' => $contents,
             'filename' => $filename,
             'sha256' => hash('sha256', $contents),
-            'claims' => $claims,
-            'signing_key_id' => $signedLicense['key_id'],
+            'claims' => $documentPayload,
+            'signing_key_id' => $this->signer->keyId(),
             'device_key_id' => $deviceKeyId,
         ];
+    }
+
+    private function clientStatus(string $status): string
+    {
+        if (! in_array(
+            $status,
+            ['trial', 'active', 'suspended', 'revoked'],
+            true,
+        )) {
+            throw new RuntimeException(
+                'حالة الترخيص الحالية غير مدعومة في ملف Decor Office دون اتصال.',
+            );
+        }
+
+        return $status;
     }
 }

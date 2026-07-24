@@ -105,6 +105,48 @@ class LicenseLeaseSigner
         ];
     }
 
+
+    /**
+     * Sign a client-compatible license document envelope.
+     *
+     * @param array<string,mixed> $payload
+     * @return array{
+     *   schema_version:int,
+     *   payload:array<string,mixed>,
+     *   signature:string
+     * }
+     */
+    public function signDocument(array $payload): array
+    {
+        $signedContent = [
+            'schema_version' => 1,
+            'payload' => $payload,
+        ];
+
+        try {
+            $canonical = $this->canonicalJson($signedContent);
+            $signature = sodium_crypto_sign_detached(
+                $canonical,
+                $this->privateKey(),
+            );
+        } catch (JsonException $exception) {
+            throw new LicenseSigningException(
+                'Could not encode the signed license document.',
+                previous: $exception,
+            );
+        } catch (SodiumException $exception) {
+            throw new LicenseSigningException(
+                'Could not sign the license document.',
+                previous: $exception,
+            );
+        }
+
+        return [
+            ...$signedContent,
+            'signature' => base64_encode($signature),
+        ];
+    }
+
     public function verify(
         string $payload,
         string $signature,
@@ -395,6 +437,41 @@ class LicenseLeaseSigner
                 previous: $exception,
             );
         }
+    }
+
+
+    private function canonicalJson(mixed $value): string
+    {
+        return json_encode(
+            $this->normalizeCanonical($value),
+            JSON_UNESCAPED_SLASHES
+                | JSON_UNESCAPED_UNICODE
+                | JSON_PRESERVE_ZERO_FRACTION
+                | JSON_THROW_ON_ERROR,
+        );
+    }
+
+    private function normalizeCanonical(mixed $value): mixed
+    {
+        if (! is_array($value)) {
+            return $value;
+        }
+
+        if (array_is_list($value)) {
+            return array_map(
+                fn (mixed $item): mixed =>
+                    $this->normalizeCanonical($item),
+                $value,
+            );
+        }
+
+        ksort($value, SORT_STRING);
+
+        foreach ($value as $key => $item) {
+            $value[$key] = $this->normalizeCanonical($item);
+        }
+
+        return $value;
     }
 
     private function base64UrlEncode(string $value): string
