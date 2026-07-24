@@ -133,7 +133,8 @@ class OfflineLicenseIssuanceTest extends TestCase
     public function test_admin_can_issue_signed_encrypted_license_and_audit_it(): void
     {
         $admin = $this->admin();
-        [$license, $product, $module] = $this->license();
+        [$license, $product, $module, $customer] =
+            $this->license();
         [$activationRequest, $deviceKeyPair] =
             $this->activationRequest($product);
 
@@ -213,15 +214,21 @@ class OfflineLicenseIssuanceTest extends TestCase
         );
 
         $signedLicense = $payload['signed_license'];
-        $claims = $this->verifySignedClaims($signedLicense);
+        $claims = $this->verifySignedDocument($signedLicense);
 
         $this->assertSame($license->license_id, $claims['license_id']);
         $this->assertSame(
-            $activationRequest->request_id,
-            $claims['request_id'],
+            $installation->installation_id,
+            $claims['installation_id'],
         );
+        $this->assertSame(
+            $customer->customer_code,
+            $claims['customer_id'],
+        );
+        $this->assertSame($customer->name, $claims['customer_name']);
+        $this->assertSame($license->plan->code, $claims['plan']);
         $this->assertSame([$module->code], $claims['modules']);
-        $this->assertSame('full', $claims['access_mode']);
+        $this->assertSame('active', $claims['status']);
 
         $this->actingAs($admin)
             ->get(
@@ -560,33 +567,70 @@ class OfflineLicenseIssuanceTest extends TestCase
         );
     }
 
-    private function verifySignedClaims(array $signedLicense): array
-    {
+    private function verifySignedDocument(
+        array $signedLicense,
+    ): array {
         $publicKey = base64_decode(
             trim((string) file_get_contents(
                 $this->signingPublicKeyPath,
             )),
             true,
         );
-        $signature = $this->base64UrlDecode(
+        $signature = base64_decode(
             (string) $signedLicense['signature'],
+            true,
         );
-        $payload = (string) $signedLicense['payload'];
+        $signedContent = [
+            'schema_version' =>
+                $signedLicense['schema_version'],
+            'payload' => $signedLicense['payload'],
+        ];
 
         $this->assertIsString($publicKey);
+        $this->assertIsString($signature);
         $this->assertTrue(
             sodium_crypto_sign_verify_detached(
                 $signature,
-                $payload,
+                $this->canonicalJson($signedContent),
                 $publicKey,
             ),
         );
 
-        return json_decode(
-            $this->base64UrlDecode($payload),
-            true,
-            flags: JSON_THROW_ON_ERROR,
+        return $signedLicense['payload'];
+    }
+
+    private function canonicalJson(mixed $value): string
+    {
+        return json_encode(
+            $this->normalizeCanonical($value),
+            JSON_UNESCAPED_SLASHES
+                | JSON_UNESCAPED_UNICODE
+                | JSON_PRESERVE_ZERO_FRACTION
+                | JSON_THROW_ON_ERROR,
         );
+    }
+
+    private function normalizeCanonical(mixed $value): mixed
+    {
+        if (! is_array($value)) {
+            return $value;
+        }
+
+        if (array_is_list($value)) {
+            return array_map(
+                fn (mixed $item): mixed =>
+                    $this->normalizeCanonical($item),
+                $value,
+            );
+        }
+
+        ksort($value, SORT_STRING);
+
+        foreach ($value as $key => $item) {
+            $value[$key] = $this->normalizeCanonical($item);
+        }
+
+        return $value;
     }
 
     private function base64UrlDecode(string $value): string
