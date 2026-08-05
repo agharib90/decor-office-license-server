@@ -1,0 +1,14 @@
+{
+    "success": false,
+    "request_id": "10000000-0000-4000-8000-000000000001",
+    "error": {
+        "code": "LEASE_SEQUENCE_STALE",
+        "message": "The supplied lease sequence is stale.",
+        "fields": {
+            "current_lease_sequence": [
+                "Expected sequence 7."
+            ]
+        },
+        "retryable": false
+    }
+}

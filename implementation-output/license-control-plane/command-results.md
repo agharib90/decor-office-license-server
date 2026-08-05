@@ -18,3 +18,20 @@ Isolation evidence:
 - Result caching was disabled for all four runs.
 
 No failures occurred.
+
+## Phase 1 — contract mismatch reproduction
+
+- Command: `docker compose exec -T app php artisan test --do-not-cache-result tests/Feature/Contracts/LegacyHeartbeatContractMismatchTest.php`
+- Initial expectation: the exact client-shaped heartbeat request would receive HTTP 200 and a top-level `lease` from legacy `/api/v1/heartbeat`.
+- Observed result: expected failure; HTTP 422 was returned instead of 200 (1 test, 1 assertion, 5.27 seconds).
+- Cause captured by the permanent characterization test: legacy v1 requires an embedded legacy signed lease and returns `data.lease`; the client-shaped/v2 request supplies lease IDs and sequence metadata and consumes top-level `lease`.
+
+### Phase 1 verification
+
+- Producer/consumer targeted server run: 36 tests, 225 assertions, passed.
+- Decor Office real-validator targeted run: 25 tests, 74 assertions, passed.
+- Shared fixture synchronization: 9 files byte-identical.
+- Isolated real HTTP Compose harness: passed; legacy request returned expected HTTP 422 with no lease. The first harness attempt exposed an `artisan serve` environment reload issue; adding `--no-reload` kept the worker on the ephemeral MySQL configuration, after which the harness passed. Both attempts cleaned the dedicated containers and network.
+- Full server suite: 132 tests, 674 assertions, passed.
+- Full Decor Office suite: 1006 tests, 5100 assertions, passed.
+- Result caching was disabled for PHPUnit runs.

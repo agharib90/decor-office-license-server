@@ -1,0 +1,18 @@
+{
+    "input": {
+        "z": 1,
+        "nested": {
+            "b": true,
+            "a": "عقد"
+        },
+        "items": [
+            {
+                "y": 2,
+                "x": 1
+            },
+            "keep-order"
+        ],
+        "fraction": 1.0
+    },
+    "canonical": "{\"fraction\":1.0,\"items\":[{\"x\":1,\"y\":2},\"keep-order\"],\"nested\":{\"a\":\"عقد\",\"b\":true},\"z\":1}"
+}

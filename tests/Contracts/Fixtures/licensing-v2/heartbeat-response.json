@@ -1,0 +1,22 @@
+{
+    "success": true,
+    "request_id": "10000000-0000-4000-8000-000000000001",
+    "server_time": "2026-08-05T09:00:01+00:00",
+    "lease": {
+        "schema_version": 1,
+        "key_id": "ed25519:c5bc40c216d62ce5d105bf0b",
+        "payload": {
+            "lease_id": "40000000-0000-4000-8000-000000000004",
+            "license_id": "LIC-CONTRACT-001",
+            "installation_id": "20000000-0000-4000-8000-000000000002",
+            "sequence": 8,
+            "epoch": 1,
+            "status": "active",
+            "issued_at": "2026-08-05T09:00:01+00:00",
+            "valid_from": "2026-08-05T09:00:01+00:00",
+            "valid_until": "2026-08-19T09:00:01+00:00",
+            "next_check_at": "2026-08-06T09:00:01+00:00"
+        },
+        "signature": "uv8efsnkf50qW/0Yogd5R2j2CcRCsa10VApNrBJsO6UmEwX6x/LVHvqJkYppi6y2JuLmaWVm2SlRFuMphM3GDQ=="
+    }
+}
