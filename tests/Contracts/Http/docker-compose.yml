@@ -1,4 +1,4 @@
-name: decor-office-license-contract
+name: decor-office-license-e2e-server
 
 services:
   database-contract:
@@ -17,6 +17,24 @@ services:
       test:
         - CMD-SHELL
         - mysqladmin ping -h 127.0.0.1 -uroot -psynthetic-contract-root-password --silent
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
+
+  database-restore:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: decor_license_restore_testing
+      MYSQL_USER: restore_user
+      MYSQL_PASSWORD: synthetic-restore-password
+      MYSQL_ROOT_PASSWORD: synthetic-restore-root-password
+    tmpfs:
+      - /var/lib/mysql
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - mysqladmin ping -h 127.0.0.1 -uroot -psynthetic-restore-root-password --silent
       interval: 2s
       timeout: 3s
       retries: 30
@@ -62,7 +80,7 @@ services:
         - --fail
         - --silent
         - http://127.0.0.1:8080/up
-      interval: 2s
+      interval: 15s
       timeout: 3s
       retries: 30
       start_period: 15s
@@ -84,17 +102,26 @@ services:
       CONTRACT_DB_DATABASE: decor_license_contract_testing
       CONTRACT_DB_USERNAME: contract_user
       CONTRACT_DB_PASSWORD: synthetic-contract-password
+      RESTORE_DB_HOST: database-restore
+      RESTORE_DB_PORT: 3306
+      RESTORE_DB_DATABASE: decor_license_restore_testing
+      RESTORE_DB_USERNAME: restore_user
+      RESTORE_DB_PASSWORD: synthetic-restore-password
     command:
-      - php
-      - artisan
-      - test
-      - --do-not-cache-result
-      - tests/Feature/Licensing/RealHttpV2LifecycleTest.php
+      - sh
+      - -lc
+      - php artisan test --do-not-cache-result tests/Feature/Licensing/RealHttpV2LifecycleTest.php tests/Feature/Licensing/RealHttpV2TransferTest.php && php /var/www/html/tests/Contracts/Http/backup-restore-probe.php
     volumes:
       - ../../../../decor-office/decor-office:/client:ro
+      - ./approve-transfer.php:/var/www/html/tests/Contracts/Http/approve-transfer.php:ro
+      - ./backup-restore-probe.php:/var/www/html/tests/Contracts/Http/backup-restore-probe.php:ro
     tmpfs:
       - /client/storage
       - /client/bootstrap/cache
+      - /var/www/html/storage
+      - /var/www/html/bootstrap/cache
     depends_on:
       app-contract:
+        condition: service_healthy
+      database-restore:
         condition: service_healthy
