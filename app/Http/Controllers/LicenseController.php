@@ -155,6 +155,9 @@ class LicenseController extends Controller
             'plan',
             'modules' => fn ($query) => $query->orderBy('sort_order')->orderBy('id'),
             'installations' => fn ($query) => $query->latest('last_seen_at')->latest('id'),
+            'offlineIssuances' => fn ($query) => $query
+                ->with(['installation', 'issuedBy'])
+                ->orderByDesc('revision'),
             'events' => fn ($query) => $query
                 ->with('actor')
                 ->latest('occurred_at')

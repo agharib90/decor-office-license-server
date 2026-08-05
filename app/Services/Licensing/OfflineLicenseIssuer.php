@@ -15,13 +15,13 @@ class OfflineLicenseIssuer
     public function __construct(
         private readonly LicenseLeaseSigner $signer,
         private readonly OfflineActivationCipher $cipher,
-    ) {
-    }
+    ) {}
 
     public function issue(
         License $license,
         LicenseInstallation $installation,
         OfflineActivationRequest $activationRequest,
+        int $artifactRevision = 1,
     ): array {
         $license->loadMissing([
             'customer',
@@ -59,10 +59,10 @@ class OfflineLicenseIssuer
 
         $documentPayload = [
             'document_id' => $documentId,
+            'artifact_revision' => $artifactRevision,
             'license_id' => $license->license_id,
             'installation_id' => $installation->installation_id,
-            'customer_id' =>
-                (string) $license->customer->customer_code,
+            'customer_id' => (string) $license->customer->customer_code,
             'customer_name' => $license->customer->name,
             'plan' => $license->plan?->code ?? 'custom',
             'license_model' => $license->license_model,
@@ -78,13 +78,11 @@ class OfflineLicenseIssuer
                 ->copy()
                 ->utc()
                 ->toIso8601String(),
-            'maintenance_expires_at' =>
-                $license->maintenance_expires_at
-                    ?->copy()
-                    ->utc()
-                    ->toIso8601String(),
-            'version_entitlement' =>
-                $license->version_entitlement,
+            'maintenance_expires_at' => $license->maintenance_expires_at
+                ?->copy()
+                ->utc()
+                ->toIso8601String(),
+            'version_entitlement' => $license->version_entitlement,
         ];
 
         $signedLicense = $this->signer->signDocument(
@@ -93,12 +91,12 @@ class OfflineLicenseIssuer
 
         $payload = [
             'schema_version' => 1,
+            'artifact_revision' => $artifactRevision,
             'license_id' => $license->license_id,
             'installation_id' => $installation->installation_id,
             'product_code' => $license->product->code,
             'deployment_mode' => $license->deployment_mode,
-            'device_fingerprint' =>
-                $activationRequest->device_fingerprint,
+            'device_fingerprint' => $activationRequest->device_fingerprint,
             'device_key_id' => $deviceKeyId,
             'issued_at' => $issuedAt->toIso8601String(),
             'signed_license' => $signedLicense,

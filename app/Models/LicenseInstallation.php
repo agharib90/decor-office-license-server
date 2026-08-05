@@ -72,4 +72,9 @@ class LicenseInstallation extends Model
     {
         return $this->hasMany(LicenseIdempotencyRequest::class);
     }
+
+    public function offlineIssuances(): HasMany
+    {
+        return $this->hasMany(OfflineLicenseIssuance::class);
+    }
 }

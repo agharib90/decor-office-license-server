@@ -32,6 +32,10 @@ return [
         'private/license-key-registry.json',
     ),
 
+    'artifacts' => [
+        'directory' => 'offline-license-artifacts',
+    ],
+
     'operations' => [
         'stale_installation_days' => (int) env('LICENSE_STALE_INSTALLATION_DAYS', 7),
         'offline_artifact_directory' => 'private/offline-artifacts',
