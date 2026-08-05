@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\LicenseDeactivationController;
 use App\Http\Controllers\Api\V1\LicenseHeartbeatController;
 use App\Http\Controllers\Api\V2\CommercialLicenseController;
 use App\Http\Controllers\Api\V2\LicenseTransferController;
+use App\Http\Controllers\LicenseHealthController;
 use Illuminate\Support\Facades\Route;
 
 Route::post(
@@ -62,3 +63,6 @@ Route::post(
 )
     ->middleware('throttle:license-heartbeat')
     ->name('api.v2.transfers.status');
+
+Route::get('/health/live', [LicenseHealthController::class, 'live'])->name('api.health.live');
+Route::get('/health/ready', [LicenseHealthController::class, 'ready'])->name('api.health.ready');

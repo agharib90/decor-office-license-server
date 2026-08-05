@@ -32,6 +32,24 @@ return [
         'private/license-key-registry.json',
     ),
 
+    'operations' => [
+        'stale_installation_days' => (int) env('LICENSE_STALE_INSTALLATION_DAYS', 7),
+        'offline_artifact_directory' => 'private/offline-artifacts',
+        'offline_artifact_retention_days' => (int) env('LICENSE_OFFLINE_ARTIFACT_RETENTION_DAYS', 90),
+        'audit_export_directory' => 'private/audit-exports',
+        'key_retirement_warning_days' => (int) env('LICENSE_KEY_RETIREMENT_WARNING_DAYS', 30),
+        'health_stale_minutes' => (int) env('LICENSE_OPERATION_HEALTH_STALE_MINUTES', 20),
+    ],
+
+    'backup' => [
+        'directory' => env('LICENSE_BACKUP_DIRECTORY', 'private/backups'),
+        'encryption_key_reference' => env('LICENSE_BACKUP_ENCRYPTION_KEY_REFERENCE'),
+        'retention_days' => (int) env('LICENSE_BACKUP_RETENTION_DAYS', 35),
+        'rpo_hours' => (int) env('LICENSE_BACKUP_RPO_HOURS', 24),
+        'rto_hours' => (int) env('LICENSE_BACKUP_RTO_HOURS', 4),
+        'offsite_required' => (bool) env('LICENSE_BACKUP_OFFSITE_REQUIRED', true),
+    ],
+
     'offline' => ['format_version' => (int) env(
         'LICENSE_OFFLINE_FORMAT_VERSION',
         1,
