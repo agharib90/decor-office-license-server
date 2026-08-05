@@ -25,11 +25,17 @@ return [
         ),
     ],
 
-    'offline' => [
-        'format_version' => (int) env(
-            'LICENSE_OFFLINE_FORMAT_VERSION',
-            1,
-        ),
+    'keys' => [],
+
+    'key_registry_state_file' => env(
+        'LICENSE_KEY_REGISTRY_STATE_FILE',
+        'private/license-key-registry.json',
+    ),
+
+    'offline' => ['format_version' => (int) env(
+        'LICENSE_OFFLINE_FORMAT_VERSION',
+        1,
+    ),
         'default_deployment_mode' => env(
             'LICENSE_DEFAULT_DEPLOYMENT_MODE',
             'local_hardware',

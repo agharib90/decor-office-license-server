@@ -16,6 +16,7 @@ class LicenseLeaseSigner
 {
     public function __construct(
         private readonly CanonicalJson $canonicalJson,
+        private readonly SigningKeyRegistry $keys,
     ) {}
 
     public function issue(
@@ -350,11 +351,7 @@ class LicenseLeaseSigner
 
     public function keyId(): string
     {
-        return 'ed25519:'.substr(
-            hash('sha256', $this->publicKey()),
-            0,
-            24,
-        );
+        return $this->keys->keyId();
     }
 
     public function publicKeyBase64(): string
@@ -411,78 +408,12 @@ class LicenseLeaseSigner
 
     private function privateKey(): string
     {
-        $path = (string) config(
-            'license.signing.private_key_path',
-        );
-
-        if ($path === '' || ! is_file($path)) {
-            throw new LicenseSigningException(
-                'The license signing private key is unavailable.',
-            );
-        }
-
-        $encoded = file_get_contents($path);
-
-        if ($encoded === false) {
-            throw new LicenseSigningException(
-                'The license signing private key could not be read.',
-            );
-        }
-
-        $key = base64_decode(trim($encoded), true);
-
-        if (
-            $key === false
-            || strlen($key) !== SODIUM_CRYPTO_SIGN_SECRETKEYBYTES
-        ) {
-            throw new LicenseSigningException(
-                'The license signing private key is invalid.',
-            );
-        }
-
-        return $key;
+        return $this->keys->privateKey();
     }
 
     private function publicKey(): string
     {
-        $path = (string) config(
-            'license.signing.public_key_path',
-        );
-
-        if ($path !== '' && is_file($path)) {
-            $encoded = file_get_contents($path);
-
-            if ($encoded === false) {
-                throw new LicenseSigningException(
-                    'The license signing public key could not be read.',
-                );
-            }
-
-            $key = base64_decode(trim($encoded), true);
-
-            if (
-                $key === false
-                || strlen($key)
-                    !== SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES
-            ) {
-                throw new LicenseSigningException(
-                    'The license signing public key is invalid.',
-                );
-            }
-
-            return $key;
-        }
-
-        try {
-            return sodium_crypto_sign_publickey_from_secretkey(
-                $this->privateKey(),
-            );
-        } catch (SodiumException $exception) {
-            throw new LicenseSigningException(
-                'The license signing public key could not be derived.',
-                previous: $exception,
-            );
-        }
+        return $this->keys->publicKey();
     }
 
     private function base64UrlEncode(string $value): string

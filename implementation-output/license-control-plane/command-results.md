@@ -70,3 +70,12 @@ No failures occurred.
 - Full Decor Office suite on SQLite `:memory:`: 1012 tests, 5143 assertions, passed; 1 isolated-network test skipped.
 - Source scan found no application reference to the removed known bootstrap password.
 - Runtime migrations executed: NO.
+
+## Phase 6 - versioned licensing key trust
+
+- Server targeted signing registry/v2 compatibility: 8 tests, 75 assertions, passed.
+- Decor Office trust bundle/signature/lifecycle target: 29 tests, 91 assertions, passed.
+- Full server suite on explicit testing database: 154 tests, 810 assertions, passed in 24.98 seconds.
+- Full Decor Office suite on SQLite `:memory:`: 1015 tests, 5149 assertions, passed; 1 isolated-network test skipped.
+- No runtime key was generated, activated, retired, revoked, or replaced.
+- Runtime migrations executed: NO.
