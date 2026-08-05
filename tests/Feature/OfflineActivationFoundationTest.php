@@ -39,12 +39,9 @@ class OfflineActivationFoundationTest extends TestCase
 
         config([
             'license.offline.format_version' => 1,
-            'license.offline.default_deployment_mode' =>
-                License::DEPLOYMENT_LOCAL_HARDWARE,
-            'license.offline.encryption.private_key_path' =>
-                $this->privateKeyPath,
-            'license.offline.encryption.public_key_path' =>
-                $this->publicKeyPath,
+            'license.offline.default_deployment_mode' => License::DEPLOYMENT_LOCAL_HARDWARE,
+            'license.offline.encryption.private_key_path' => $this->privateKeyPath,
+            'license.offline.encryption.public_key_path' => $this->publicKeyPath,
         ]);
     }
 
@@ -142,11 +139,9 @@ class OfflineActivationFoundationTest extends TestCase
         );
 
         $envelope = [
-            'format' =>
-                OfflineActivationCipher::ACTIVATION_REQUEST_FORMAT,
+            'format' => OfflineActivationCipher::ACTIVATION_REQUEST_FORMAT,
             'version' => 1,
-            'algorithm' =>
-                OfflineActivationCipher::ALGORITHM,
+            'algorithm' => OfflineActivationCipher::ALGORITHM,
             'recipient_key_id' => $cipher->keyId(),
             'ciphertext' => $this->base64UrlEncode(
                 sodium_crypto_box_seal(
@@ -205,13 +200,10 @@ class OfflineActivationFoundationTest extends TestCase
             'license_id' => (string) Str::uuid(),
             'installation_id' => (string) Str::uuid(),
             'product_code' => 'decor-office',
-            'deployment_mode' =>
-                License::DEPLOYMENT_LOCAL_HARDWARE,
-            'device_fingerprint' =>
-                hash('sha256', 'device-a'),
-            'issued_at' =>
-                CarbonImmutable::now('UTC')
-                    ->toIso8601String(),
+            'deployment_mode' => License::DEPLOYMENT_LOCAL_HARDWARE,
+            'device_fingerprint' => hash('sha256', 'device-a'),
+            'issued_at' => CarbonImmutable::now('UTC')
+                ->toIso8601String(),
             'signed_license' => [
                 'payload' => 'signed-payload',
                 'signature' => 'signed-value',
@@ -281,6 +273,76 @@ class OfflineActivationFoundationTest extends TestCase
         }
     }
 
+    public function test_retiring_encryption_key_is_accepted_during_rotation_overlap(): void
+    {
+        Artisan::call('license:generate-encryption-key');
+
+        $activeCipher = app(OfflineActivationCipher::class);
+        $activeKeyId = $activeCipher->keyId();
+        $oldDirectory = $this->directory.'-retiring';
+        mkdir($oldDirectory, 0700, true);
+        $oldPrivatePath = $oldDirectory.'/private.key';
+        $oldPublicPath = $oldDirectory.'/public.key';
+        $oldKeyPair = sodium_crypto_box_keypair();
+        $oldPrivate = sodium_crypto_box_secretkey($oldKeyPair);
+        $oldPublic = sodium_crypto_box_publickey($oldKeyPair);
+        file_put_contents($oldPrivatePath, base64_encode($oldPrivate));
+        file_put_contents($oldPublicPath, base64_encode($oldPublic));
+        $oldKeyId = 'x25519:'.substr(hash('sha256', $oldPublic), 0, 24);
+
+        config(['license.offline.encryption.keys' => [[
+            'key_id' => $oldKeyId,
+            'private_key_path' => $oldPrivatePath,
+            'public_key_path' => $oldPublicPath,
+            'status' => 'retiring',
+        ]]]);
+
+        $devicePublicKey = sodium_crypto_box_publickey(
+            sodium_crypto_box_keypair(),
+        );
+        $payload = $this->activationRequestPayload(
+            base64_encode($devicePublicKey),
+        );
+        $envelope = [
+            'format' => OfflineActivationCipher::ACTIVATION_REQUEST_FORMAT,
+            'version' => 1,
+            'algorithm' => OfflineActivationCipher::ALGORITHM,
+            'recipient_key_id' => $oldKeyId,
+            'ciphertext' => $this->base64UrlEncode(
+                sodium_crypto_box_seal(
+                    json_encode($payload, JSON_THROW_ON_ERROR),
+                    $oldPublic,
+                ),
+            ),
+        ];
+
+        $this->assertSame(
+            $payload,
+            app(OfflineActivationCipher::class)
+                ->decryptActivationRequest($envelope),
+        );
+        $this->assertSame($activeKeyId, $activeCipher->keyId());
+
+        config([
+            'license.offline.encryption.keys.0.revoked_at' => now()->toIso8601String(),
+        ]);
+
+        try {
+            app(OfflineActivationCipher::class)
+                ->decryptActivationRequest($envelope);
+            $this->fail('A revoked encryption key was accepted.');
+        } catch (OfflineActivationException $exception) {
+            $this->assertSame(
+                'OFFLINE_KEY_MISMATCH',
+                $exception->errorCode,
+            );
+        } finally {
+            @unlink($oldPrivatePath);
+            @unlink($oldPublicPath);
+            @rmdir($oldDirectory);
+        }
+    }
+
     public function test_license_supports_all_official_deployment_modes(): void
     {
         $customer = Customer::query()->create([
@@ -311,8 +373,7 @@ class OfflineActivationFoundationTest extends TestCase
             'customer_id' => $customer->id,
             'product_id' => $product->id,
             'plan_id' => $plan->id,
-            'license_model' =>
-                License::MODEL_SUBSCRIPTION,
+            'license_model' => License::MODEL_SUBSCRIPTION,
             'status' => License::STATUS_ACTIVE,
             'max_users' => 10,
             'starts_at' => now(),
@@ -344,17 +405,13 @@ class OfflineActivationFoundationTest extends TestCase
             'request_id' => (string) Str::uuid(),
             'installation_id' => (string) Str::uuid(),
             'product_code' => 'decor-office',
-            'deployment_mode' =>
-                License::DEPLOYMENT_LOCAL_HARDWARE,
+            'deployment_mode' => License::DEPLOYMENT_LOCAL_HARDWARE,
             'machine_name' => 'OFFICE-SERVER-01',
             'application_version' => '1.0.0',
-            'device_fingerprint' =>
-                hash('sha256', 'device-a'),
-            'device_public_key' =>
-                $devicePublicKeyBase64,
-            'generated_at' =>
-                CarbonImmutable::now('UTC')
-                    ->toIso8601String(),
+            'device_fingerprint' => hash('sha256', 'device-a'),
+            'device_public_key' => $devicePublicKeyBase64,
+            'generated_at' => CarbonImmutable::now('UTC')
+                ->toIso8601String(),
         ];
     }
 

@@ -72,6 +72,9 @@ return [
                     'app/private/license-encryption/public.key',
                 ),
             ),
+            // Bounded previous-key overlap during offline encryption rotation.
+            // Entries require key_id, paths, and active/retiring status.
+            'keys' => [],
         ],
     ],
 
