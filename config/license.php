@@ -50,4 +50,19 @@ return [
             ),
         ],
     ],
-];
+
+    'v2' => [
+        'device_timestamp_skew_seconds' => (int) env(
+            'LICENSE_V2_DEVICE_TIMESTAMP_SKEW_SECONDS',
+            300,
+        ),
+        'lease_days' => (int) env('LICENSE_V2_LEASE_DAYS', 14),
+        'next_check_hours' => (int) env(
+            'LICENSE_V2_NEXT_CHECK_HOURS',
+            24,
+        ),
+        'credential_ttl_days' => (int) env(
+            'LICENSE_V2_CREDENTIAL_TTL_DAYS',
+            0,
+        ),
+    ], ];

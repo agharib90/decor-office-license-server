@@ -35,3 +35,11 @@ No failures occurred.
 - Full server suite: 132 tests, 674 assertions, passed.
 - Full Decor Office suite: 1006 tests, 5100 assertions, passed.
 - Result caching was disabled for PHPUnit runs.
+
+## Phase 2 — authoritative device and lease control
+
+- Targeted lifecycle command explicitly forced `APP_ENV=testing`, `DB_DATABASE=decor_license_server_testing`, array cache/session, and sync queue.
+- Targeted result: 9 tests, 34 assertions, passed.
+- Full server result under the same explicit isolation: 141 tests, 710 assertions, passed in 17.99 seconds.
+- The new migration was exercised only through `RefreshDatabase` against `decor_license_server_testing`; no runtime/production migration command was run.
+- Capacity preflight was exercised as a read-only failing report and preserved both installation rows.

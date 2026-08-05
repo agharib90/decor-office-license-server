@@ -34,8 +34,11 @@ class License extends Model
 
     public const STATUS_EXPIRED = 'expired';
 
+    public const STATUS_REVOKED = 'revoked';
+
     protected $attributes = [
         'deployment_mode' => self::DEPLOYMENT_LOCAL_HARDWARE,
+        'max_installations' => 1,
     ];
 
     protected $fillable = [
@@ -47,6 +50,7 @@ class License extends Model
         'deployment_mode',
         'status',
         'max_users',
+        'max_installations',
         'starts_at',
         'expires_at',
         'grace_ends_at',
@@ -64,10 +68,12 @@ class License extends Model
             self::DEPLOYMENT_HOSTED_CUSTOMER_SERVER,
         ];
     }
+
     protected function casts(): array
     {
         return [
             'max_users' => 'integer',
+            'max_installations' => 'integer',
             'starts_at' => 'datetime',
             'expires_at' => 'datetime',
             'grace_ends_at' => 'datetime',
@@ -106,5 +112,15 @@ class License extends Model
     public function events(): HasMany
     {
         return $this->hasMany(LicenseEvent::class);
+    }
+
+    public function commercialLeases(): HasMany
+    {
+        return $this->hasMany(CommercialLicenseLease::class);
+    }
+
+    public function idempotencyRequests(): HasMany
+    {
+        return $this->hasMany(LicenseIdempotencyRequest::class);
     }
 }

@@ -20,8 +20,13 @@ class LicenseInstallation extends Model
         'license_id',
         'installation_id',
         'status',
+        'lease_epoch',
+        'last_lease_sequence',
         'machine_name',
         'application_version',
+        'device_fingerprint',
+        'device_public_key',
+        'device_key_id',
         'activated_at',
         'first_seen_at',
         'last_seen_at',
@@ -33,6 +38,8 @@ class LicenseInstallation extends Model
     protected function casts(): array
     {
         return [
+            'lease_epoch' => 'integer',
+            'last_lease_sequence' => 'integer',
             'activated_at' => 'datetime',
             'first_seen_at' => 'datetime',
             'last_seen_at' => 'datetime',
@@ -49,5 +56,20 @@ class LicenseInstallation extends Model
     public function events(): HasMany
     {
         return $this->hasMany(LicenseEvent::class);
+    }
+
+    public function credentials(): HasMany
+    {
+        return $this->hasMany(LicenseDeviceCredential::class);
+    }
+
+    public function commercialLeases(): HasMany
+    {
+        return $this->hasMany(CommercialLicenseLease::class);
+    }
+
+    public function idempotencyRequests(): HasMany
+    {
+        return $this->hasMany(LicenseIdempotencyRequest::class);
     }
 }
