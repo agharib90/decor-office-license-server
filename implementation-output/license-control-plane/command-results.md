@@ -43,3 +43,12 @@ No failures occurred.
 - Full server result under the same explicit isolation: 141 tests, 710 assertions, passed in 17.99 seconds.
 - The new migration was exercised only through `RefreshDatabase` against `decor_license_server_testing`; no runtime/production migration command was run.
 - Capacity preflight was exercised as a read-only failing report and preserved both installation rows.
+
+## Phase 3 - licensing v2 lifecycle API and client integration
+
+- Server targeted v2 API result: 2 tests, 46 assertions, passed.
+- Client targeted v2 plus compatibility result: 27 tests, 95 assertions, passed.
+- Isolated real HTTP cross-repository lifecycle: 1 test, 33 assertions, passed in 49.64 seconds. The dedicated containers and network were removed after the run.
+- Full server suite with explicit testing environment and database: 143 tests, 756 assertions, passed in 22.96 seconds.
+- Full Decor Office suite on SQLite `:memory:`: 1010 tests, 5132 assertions, passed in 181.66 seconds; the real-network contract test was skipped as designed outside its isolated Compose harness.
+- No runtime database migration was executed.

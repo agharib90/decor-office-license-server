@@ -41,10 +41,12 @@ services:
       DB_PASSWORD: synthetic-contract-password
       QUEUE_CONNECTION: sync
       SESSION_DRIVER: array
+      LICENSE_PRIVATE_KEY_PATH: /var/www/html/storage/app/private/contract-signing/private.key
+      LICENSE_PUBLIC_KEY_PATH: /var/www/html/storage/app/private/contract-signing/public.key
     command:
       - sh
       - -lc
-      - php artisan migrate --force && exec php artisan serve --host=0.0.0.0 --port=8080 --no-reload
+      - php artisan migrate --force && php tests/Contracts/Http/bootstrap-server.php && exec php artisan serve --host=0.0.0.0 --port=8080 --no-reload
     volumes:
       - ../../..:/var/www/html:ro
     tmpfs:
@@ -67,14 +69,32 @@ services:
 
   client-contract:
     image: decor-office-license-server-app:development
+    working_dir: /client
+    environment:
+      APP_ENV: testing
+      APP_KEY: base64:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=
+      CACHE_STORE: array
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ":memory:"
+      QUEUE_CONNECTION: sync
+      SESSION_DRIVER: array
+      CONTRACT_LICENSE_BASE_URL: http://app-contract:8080
+      CONTRACT_DB_HOST: database-contract
+      CONTRACT_DB_PORT: 3306
+      CONTRACT_DB_DATABASE: decor_license_contract_testing
+      CONTRACT_DB_USERNAME: contract_user
+      CONTRACT_DB_PASSWORD: synthetic-contract-password
     command:
       - php
-      - /contract-client/client-probe.php
-      - http://app-contract:8080
-      - /contract-fixtures/heartbeat-request.json
+      - artisan
+      - test
+      - --do-not-cache-result
+      - tests/Feature/Licensing/RealHttpV2LifecycleTest.php
     volumes:
-      - ./client-probe.php:/contract-client/client-probe.php:ro
-      - ../Fixtures/licensing-v2:/contract-fixtures:ro
+      - ../../../../decor-office/decor-office:/client:ro
+    tmpfs:
+      - /client/storage
+      - /client/bootstrap/cache
     depends_on:
       app-contract:
         condition: service_healthy

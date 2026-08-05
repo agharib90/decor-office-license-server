@@ -9,4 +9,6 @@ docker compose -p decor-office-license-contract -f tests/Contracts/Http/docker-c
 docker compose -p decor-office-license-contract -f tests/Contracts/Http/docker-compose.yml down
 ```
 
-Phase 1 intentionally verifies the known v1 mismatch over real local HTTP. Once `/api/v2/heartbeat` is implemented, the probe is upgraded to require the signed v2 fixture and the separate Decor Office consumer validator.
+The current harness runs the real Decor Office Laravel test process against the real license-server Laravel HTTP process. It provisions a deterministic synthetic Ed25519 key and license, then verifies activation, authenticated heartbeats, suspension/reactivation, forged and stale request rejection, idempotent replay, outage recovery, and deactivation. The client source is mounted read-only; only its `storage` and `bootstrap/cache` paths are temporary.
+
+The original Phase 1 `client-probe.php` remains as the permanent legacy v1 mismatch characterization, but it is no longer the Compose entry point.
