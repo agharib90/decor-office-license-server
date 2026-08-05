@@ -126,7 +126,7 @@ class OfflineLicenseIssuanceTest extends TestCase
             ->assertSee($compatible->license_id)
             ->assertDontSee($differentProductLicense->license_id)
             ->assertDontSee($differentModeLicense->license_id)
-            ->assertSee('Ø¥ØµØ¯Ø§Ø± Ù…Ù„Ù Ø§Ù„Ø±Ø®ØµØ©');
+            ->assertSee('إصدار ملف الرخصة');
     }
 
     public function test_admin_can_issue_signed_encrypted_license_and_audit_it(): void
@@ -237,7 +237,7 @@ class OfflineLicenseIssuanceTest extends TestCase
                 ),
             )
             ->assertOk()
-            ->assertSee('ØªÙ†Ø²ÙŠÙ„ Ù…Ù„Ù Ø§Ù„Ø±Ø®ØµØ© Ø§Ù„Ù…Ø´ÙÙ‘Ø±')
+            ->assertSee('تنزيل ملف الرخصة المشفّر')
             ->assertSee($license->license_id);
     }
 
@@ -489,16 +489,28 @@ class OfflineLicenseIssuanceTest extends TestCase
 
         $license->update(['max_users' => $license->max_users + 1]);
 
-        $this->actingAs($admin)->post(
-            route('vendor.licenses.artifacts.reissue', [$license, $revisionOne]),
-            [
-                'reason' => 'Approved user entitlement increase',
-                'current_password' => 'password',
-                'idempotency_key' => (string) Str::uuid(),
-            ],
-        )->assertSessionHasNoErrors();
+        $reissuePayload = [
+            'reason' => 'Approved user entitlement increase',
+            'current_password' => 'password',
+            'idempotency_key' => (string) Str::uuid(),
+        ];
+        $reissueUrl = route(
+            'vendor.licenses.artifacts.reissue',
+            [$license, $revisionOne],
+        );
+
+        $this->actingAs($admin)->post($reissueUrl, $reissuePayload)
+            ->assertSessionHasNoErrors();
+        $this->actingAs($admin)->post($reissueUrl, $reissuePayload)
+            ->assertSessionHasNoErrors();
 
         $this->assertDatabaseCount('offline_license_issuances', 2);
+        $this->assertSame(
+            1,
+            LicenseEvent::query()
+                ->where('event_type', 'license_artifact_reissued')
+                ->count(),
+        );
         $revisionOne->refresh();
         $revisionTwo = OfflineLicenseIssuance::query()
             ->where('revision', 2)
@@ -573,15 +585,21 @@ class OfflineLicenseIssuanceTest extends TestCase
             'hardware_identity' => $hardware,
         ]);
 
-        $this->actingAs($admin)->post(
-            route('vendor.offline-activation-requests.rebind', $recoveryRequest),
-            [
-                'license_id' => $license->id,
-                'reason' => 'Approved recovery after operating system reinstall',
-                'current_password' => 'password',
-                'idempotency_key' => (string) Str::uuid(),
-            ],
-        )->assertSessionHasNoErrors();
+        $rebindUrl = route(
+            'vendor.offline-activation-requests.rebind',
+            $recoveryRequest,
+        );
+        $rebindPayload = [
+            'license_id' => $license->id,
+            'reason' => 'Approved recovery after operating system reinstall',
+            'current_password' => 'password',
+            'idempotency_key' => (string) Str::uuid(),
+        ];
+
+        $this->actingAs($admin)->post($rebindUrl, $rebindPayload)
+            ->assertSessionHasNoErrors();
+        $this->actingAs($admin)->post($rebindUrl, $rebindPayload)
+            ->assertSessionHasNoErrors();
 
         $newInstallation = LicenseInstallation::query()
             ->where('installation_id', $recoveryRequest->installation_id)
@@ -612,6 +630,12 @@ class OfflineLicenseIssuanceTest extends TestCase
             'event_type' => 'same_device_rebind_approved',
             'license_installation_id' => $newInstallation->id,
         ]);
+        $this->assertSame(
+            1,
+            LicenseEvent::query()
+                ->where('event_type', 'same_device_rebind_approved')
+                ->count(),
+        );
 
         $events = LicenseEvent::query()->orderBy('id')->get();
 
