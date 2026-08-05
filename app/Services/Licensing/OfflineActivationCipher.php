@@ -27,9 +27,9 @@ class OfflineActivationCipher
         $this->assertEnvelope(
             $envelope,
             self::ACTIVATION_REQUEST_FORMAT,
-            $this->keyId(),
         );
 
+        $recipientKeyId = (string) $envelope['recipient_key_id'];
         $ciphertext = $this->base64UrlDecode(
             (string) $envelope['ciphertext'],
         );
@@ -43,7 +43,9 @@ class OfflineActivationCipher
         try {
             $plaintext = sodium_crypto_box_seal_open(
                 $ciphertext,
-                $this->serverKeyPair(),
+                $this->serverKeyPairForRecipient(
+                    $recipientKeyId,
+                ),
             );
         } catch (SodiumException $exception) {
             throw new OfflineActivationException(
@@ -121,10 +123,8 @@ class OfflineActivationCipher
             'format' => self::LICENSE_FILE_FORMAT,
             'version' => $this->formatVersion(),
             'algorithm' => self::ALGORITHM,
-            'recipient_key_id' =>
-                $this->recipientKeyId($recipientPublicKey),
-            'ciphertext' =>
-                $this->base64UrlEncode($ciphertext),
+            'recipient_key_id' => $this->recipientKeyId($recipientPublicKey),
+            'ciphertext' => $this->base64UrlEncode($ciphertext),
         ];
     }
 
@@ -206,7 +206,6 @@ class OfflineActivationCipher
     private function assertEnvelope(
         array $envelope,
         string $expectedFormat,
-        string $expectedRecipientKeyId,
     ): void {
         foreach ([
             'format',
@@ -253,15 +252,6 @@ class OfflineActivationCipher
             );
         }
 
-        if (! hash_equals(
-            $expectedRecipientKeyId,
-            (string) $envelope['recipient_key_id'],
-        )) {
-            throw new OfflineActivationException(
-                'OFFLINE_KEY_MISMATCH',
-                'ملف التفعيل موجّه إلى مفتاح خادم آخر.',
-            );
-        }
     }
 
     private function assertActivationRequestPayload(
@@ -459,6 +449,98 @@ class OfflineActivationCipher
                 $exception,
             );
         }
+    }
+
+    private function serverKeyPairForRecipient(
+        string $recipientKeyId,
+    ): string {
+        if (hash_equals($this->keyId(), $recipientKeyId)) {
+            return $this->serverKeyPair();
+        }
+
+        foreach ((array) config(
+            'license.offline.encryption.keys',
+            [],
+        ) as $key) {
+            if (
+                ! is_array($key)
+                || ! in_array(
+                    (string) ($key['status'] ?? ''),
+                    ['active', 'retiring'],
+                    true,
+                )
+                || ! empty($key['revoked_at'])
+            ) {
+                continue;
+            }
+
+            $publicKey = $this->readKey(
+                (string) ($key['public_key_path'] ?? ''),
+                SODIUM_CRYPTO_BOX_PUBLICKEYBYTES,
+                'العام',
+            );
+            $configuredKeyId = (string) (
+                $key['key_id'] ?? $this->serverKeyId($publicKey)
+            );
+
+            if (! hash_equals($configuredKeyId, $recipientKeyId)) {
+                continue;
+            }
+
+            if (! hash_equals(
+                $this->serverKeyId($publicKey),
+                $configuredKeyId,
+            )) {
+                throw new OfflineActivationException(
+                    'OFFLINE_ENCRYPTION_UNAVAILABLE',
+                    'معرّف مفتاح تشفير التفعيل لا يطابق المفتاح العام.',
+                );
+            }
+
+            $privateKey = $this->readKey(
+                (string) ($key['private_key_path'] ?? ''),
+                SODIUM_CRYPTO_BOX_SECRETKEYBYTES,
+                'الخاص',
+            );
+
+            try {
+                $derived = sodium_crypto_box_publickey_from_secretkey(
+                    $privateKey,
+                );
+
+                if (! hash_equals($derived, $publicKey)) {
+                    throw new OfflineActivationException(
+                        'OFFLINE_ENCRYPTION_UNAVAILABLE',
+                        'زوج مفاتيح تشفير التفعيل غير متطابق.',
+                    );
+                }
+
+                return sodium_crypto_box_keypair_from_secretkey_and_publickey(
+                    $privateKey,
+                    $publicKey,
+                );
+            } catch (SodiumException $exception) {
+                throw new OfflineActivationException(
+                    'OFFLINE_ENCRYPTION_UNAVAILABLE',
+                    'تعذّر تجهيز مفتاح فك التشفير.',
+                    $exception,
+                );
+            }
+        }
+
+        throw new OfflineActivationException(
+            'OFFLINE_KEY_MISMATCH',
+            'ملف التفعيل موجّه إلى مفتاح خادم آخر.',
+        );
+    }
+
+    private function serverKeyId(string $publicKey): string
+    {
+        return 'x25519:'.substr(
+            hash('sha256', $publicKey),
+            0,
+            24,
+        );
     }
 
     private function privateKey(): string

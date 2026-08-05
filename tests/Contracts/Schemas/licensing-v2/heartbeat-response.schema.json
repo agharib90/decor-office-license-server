@@ -1,0 +1,41 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://decor-office.example/contracts/licensing-v2/heartbeat-response.schema.json",
+    "title": "Decor Office licensing v2 heartbeat response",
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["success", "request_id", "server_time", "lease"],
+    "properties": {
+        "success": { "const": true },
+        "request_id": { "type": "string", "format": "uuid" },
+        "server_time": { "type": "string", "format": "date-time" },
+        "lease": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["key_id", "schema_version", "payload", "signature"],
+            "properties": {
+                "key_id": { "type": "string", "minLength": 1, "maxLength": 100 },
+                "schema_version": { "const": 1 },
+                "signature": { "type": "string", "contentEncoding": "base64" },
+                "payload": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["lease_id", "license_id", "installation_id", "sequence", "epoch", "status", "issued_at", "valid_from", "valid_until", "next_check_at"],
+                    "properties": {
+                        "lease_id": { "type": "string", "format": "uuid" },
+                        "license_id": { "type": "string", "minLength": 1, "maxLength": 100 },
+                        "installation_id": { "type": "string", "format": "uuid" },
+                        "sequence": { "type": "integer", "minimum": 1 },
+                        "epoch": { "type": "integer", "minimum": 1 },
+                        "status": { "enum": ["active", "suspended", "revoked"] },
+                        "issued_at": { "type": "string", "format": "date-time" },
+                        "valid_from": { "type": "string", "format": "date-time" },
+                        "valid_until": { "type": "string", "format": "date-time" },
+                        "next_check_at": { "type": ["string", "null"], "format": "date-time" }
+                    }
+                }
+            }
+        },
+        "license_document": { "type": ["object", "null"] }
+    }
+}

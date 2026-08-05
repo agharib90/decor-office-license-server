@@ -1,0 +1,12 @@
+{
+    "schema_version": 2,
+    "request_id": "10000000-0000-4000-8000-000000000001",
+    "installation_id": "20000000-0000-4000-8000-000000000002",
+    "license_id": "LIC-CONTRACT-001",
+    "current_lease_id": "30000000-0000-4000-8000-000000000003",
+    "current_lease_sequence": 7,
+    "current_lease_epoch": 1,
+    "client_time": "2026-08-05T09:00:00+00:00",
+    "application_version": "2.0.0",
+    "machine_name": "OFFICE-SERVER-01"
+}

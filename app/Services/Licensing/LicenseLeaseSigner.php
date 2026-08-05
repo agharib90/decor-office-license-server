@@ -14,6 +14,11 @@ use SodiumException;
 
 class LicenseLeaseSigner
 {
+    public function __construct(
+        private readonly CanonicalJson $canonicalJson,
+        private readonly SigningKeyRegistry $keys,
+    ) {}
+
     public function issue(
         License $license,
         LicenseInstallation $installation,
@@ -105,11 +110,10 @@ class LicenseLeaseSigner
         ];
     }
 
-
     /**
      * Sign a client-compatible license document envelope.
      *
-     * @param array<string,mixed> $payload
+     * @param  array<string,mixed>  $payload
      * @return array{
      *   schema_version:int,
      *   payload:array<string,mixed>,
@@ -124,7 +128,7 @@ class LicenseLeaseSigner
         ];
 
         try {
-            $canonical = $this->canonicalJson($signedContent);
+            $canonical = $this->canonicalJson->encode($signedContent);
             $signature = sodium_crypto_sign_detached(
                 $canonical,
                 $this->privateKey(),
@@ -137,6 +141,48 @@ class LicenseLeaseSigner
         } catch (SodiumException $exception) {
             throw new LicenseSigningException(
                 'Could not sign the license document.',
+                previous: $exception,
+            );
+        }
+
+        return [
+            ...$signedContent,
+            'signature' => base64_encode($signature),
+        ];
+    }
+
+    /**
+     * Sign a key-identified v2 envelope without changing the offline v1 format.
+     *
+     * @param  array<string,mixed>  $payload
+     * @return array{
+     *   schema_version:int,
+     *   key_id:string,
+     *   payload:array<string,mixed>,
+     *   signature:string
+     * }
+     */
+    public function signV2Envelope(array $payload): array
+    {
+        $signedContent = [
+            'schema_version' => 1,
+            'key_id' => $this->keyId(),
+            'payload' => $payload,
+        ];
+
+        try {
+            $signature = sodium_crypto_sign_detached(
+                $this->canonicalJson->encode($signedContent),
+                $this->privateKey(),
+            );
+        } catch (JsonException $exception) {
+            throw new LicenseSigningException(
+                'Could not encode the signed v2 envelope.',
+                previous: $exception,
+            );
+        } catch (SodiumException $exception) {
+            throw new LicenseSigningException(
+                'Could not sign the v2 envelope.',
                 previous: $exception,
             );
         }
@@ -302,13 +348,10 @@ class LicenseLeaseSigner
 
         return $claims;
     }
+
     public function keyId(): string
     {
-        return 'ed25519:'.substr(
-            hash('sha256', $this->publicKey()),
-            0,
-            24,
-        );
+        return $this->keys->keyId();
     }
 
     public function publicKeyBase64(): string
@@ -365,113 +408,12 @@ class LicenseLeaseSigner
 
     private function privateKey(): string
     {
-        $path = (string) config(
-            'license.signing.private_key_path',
-        );
-
-        if ($path === '' || ! is_file($path)) {
-            throw new LicenseSigningException(
-                'The license signing private key is unavailable.',
-            );
-        }
-
-        $encoded = file_get_contents($path);
-
-        if ($encoded === false) {
-            throw new LicenseSigningException(
-                'The license signing private key could not be read.',
-            );
-        }
-
-        $key = base64_decode(trim($encoded), true);
-
-        if (
-            $key === false
-            || strlen($key) !== SODIUM_CRYPTO_SIGN_SECRETKEYBYTES
-        ) {
-            throw new LicenseSigningException(
-                'The license signing private key is invalid.',
-            );
-        }
-
-        return $key;
+        return $this->keys->privateKey();
     }
 
     private function publicKey(): string
     {
-        $path = (string) config(
-            'license.signing.public_key_path',
-        );
-
-        if ($path !== '' && is_file($path)) {
-            $encoded = file_get_contents($path);
-
-            if ($encoded === false) {
-                throw new LicenseSigningException(
-                    'The license signing public key could not be read.',
-                );
-            }
-
-            $key = base64_decode(trim($encoded), true);
-
-            if (
-                $key === false
-                || strlen($key)
-                    !== SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES
-            ) {
-                throw new LicenseSigningException(
-                    'The license signing public key is invalid.',
-                );
-            }
-
-            return $key;
-        }
-
-        try {
-            return sodium_crypto_sign_publickey_from_secretkey(
-                $this->privateKey(),
-            );
-        } catch (SodiumException $exception) {
-            throw new LicenseSigningException(
-                'The license signing public key could not be derived.',
-                previous: $exception,
-            );
-        }
-    }
-
-
-    private function canonicalJson(mixed $value): string
-    {
-        return json_encode(
-            $this->normalizeCanonical($value),
-            JSON_UNESCAPED_SLASHES
-                | JSON_UNESCAPED_UNICODE
-                | JSON_PRESERVE_ZERO_FRACTION
-                | JSON_THROW_ON_ERROR,
-        );
-    }
-
-    private function normalizeCanonical(mixed $value): mixed
-    {
-        if (! is_array($value)) {
-            return $value;
-        }
-
-        if (array_is_list($value)) {
-            return array_map(
-                fn (mixed $item): mixed =>
-                    $this->normalizeCanonical($item),
-                $value,
-            );
-        }
-
-        ksort($value, SORT_STRING);
-
-        foreach ($value as $key => $item) {
-            $value[$key] = $this->normalizeCanonical($item);
-        }
-
-        return $value;
+        return $this->keys->publicKey();
     }
 
     private function base64UrlEncode(string $value): string
@@ -481,6 +423,7 @@ class LicenseLeaseSigner
             '=',
         );
     }
+
     private function base64UrlDecode(
         string $value,
     ): string|false {

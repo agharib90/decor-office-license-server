@@ -1,0 +1,171 @@
+openapi: 3.1.0
+info:
+  title: Decor Office Commercial Licensing API
+  version: 2.0.0
+  description: Explicit v2 contract; legacy v1 is outside this document.
+servers:
+  - url: https://license.example.com/api/v2
+paths:
+  /activate:
+    post:
+      operationId: activateLicense
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ActivationRequest'}}}}
+      responses:
+        '200': {description: Activated, content: {application/json: {schema: {$ref: '#/components/schemas/ActivationResponse'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /heartbeat:
+    post:
+      operationId: heartbeat
+      security: [{deviceHmac: []}]
+      parameters:
+        - {$ref: '#/components/parameters/RequestId'}
+        - {$ref: '#/components/parameters/InstallationId'}
+        - {$ref: '#/components/parameters/DeviceTime'}
+        - {$ref: '#/components/parameters/CredentialId'}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/HeartbeatRequest'}}}}
+      responses:
+        '200': {description: Renewed, content: {application/json: {schema: {$ref: '#/components/schemas/HeartbeatResponse'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /deactivate:
+    post:
+      operationId: deactivate
+      security: [{deviceHmac: []}]
+      parameters:
+        - {$ref: '#/components/parameters/RequestId'}
+        - {$ref: '#/components/parameters/InstallationId'}
+        - {$ref: '#/components/parameters/DeviceTime'}
+        - {$ref: '#/components/parameters/CredentialId'}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/DeactivateRequest'}}}}
+      responses:
+        '200': {description: Disabled}
+        default: {$ref: '#/components/responses/Error'}
+  /transfers:
+    post:
+      operationId: requestTransfer
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/TransferRequest'}}}}
+      responses:
+        '202': {description: Awaiting independent approval}
+        default: {$ref: '#/components/responses/Error'}
+  /transfers/status:
+    post:
+      operationId: transferStatus
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/TransferStatusRequest'}}}}
+      responses:
+        '200': {description: State and optional completed result}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    deviceHmac: {type: apiKey, in: header, name: X-Device-Signature, description: Base64 HMAC-SHA256; four binding headers also required.}
+  parameters:
+    RequestId: {name: X-License-Request-ID, in: header, required: true, schema: {type: string, format: uuid}}
+    InstallationId: {name: X-Installation-ID, in: header, required: true, schema: {type: string, format: uuid}}
+    DeviceTime: {name: X-Device-Timestamp, in: header, required: true, schema: {type: string, format: date-time}}
+    CredentialId: {name: X-Device-Credential-ID, in: header, required: true, schema: {type: string, format: uuid}}
+  responses:
+    Error:
+      description: Structured licensing error
+      content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResponse'}}}
+  schemas:
+    Base:
+      type: object
+      required: [schema_version, request_id]
+      properties:
+        schema_version: {type: integer, const: 2}
+        request_id: {type: string, format: uuid}
+    ActivationRequest:
+      allOf:
+        - {$ref: '#/components/schemas/Base'}
+        - type: object
+          required: [installation_id, license_id, product_code, device_public_key, device_key_id, device_fingerprint, client_time]
+          properties:
+            installation_id: {type: string, format: uuid}
+            license_id: {type: string, format: uuid}
+            product_code: {type: string, maxLength: 80, pattern: '^[a-z0-9][a-z0-9_-]*$'}
+            device_public_key: {type: string, contentEncoding: base64, maxLength: 64}
+            device_key_id: {type: string, maxLength: 100}
+            device_fingerprint: {type: string, pattern: '^[a-f0-9]{64}$'}
+            client_time: {type: string, format: date-time}
+            application_version: {type: [string, 'null'], maxLength: 80}
+            machine_name: {type: [string, 'null'], maxLength: 255}
+    Checkpoint:
+      type: object
+      required: [installation_id, license_id, current_lease_id, current_lease_sequence, current_lease_epoch, client_time]
+      properties:
+        installation_id: {type: string, format: uuid}
+        license_id: {type: string, format: uuid}
+        current_lease_id: {type: string, format: uuid}
+        current_lease_sequence: {type: integer, minimum: 1}
+        current_lease_epoch: {type: integer, minimum: 1}
+        client_time: {type: string, format: date-time}
+    HeartbeatRequest:
+      allOf: [{$ref: '#/components/schemas/Base'}, {$ref: '#/components/schemas/Checkpoint'}]
+    DeactivateRequest:
+      allOf:
+        - {$ref: '#/components/schemas/Base'}
+        - {$ref: '#/components/schemas/Checkpoint'}
+        - type: object
+          properties: {reason: {type: [string, 'null'], maxLength: 500}}
+    SignedEnvelope:
+      type: object
+      required: [key_id, schema_version, payload, signature]
+      properties:
+        key_id: {type: string, maxLength: 100}
+        schema_version: {type: integer, const: 1}
+        payload: {type: object}
+        signature: {type: string, contentEncoding: base64}
+    ActivationResponse:
+      type: object
+      required: [success, request_id, server_time, installation_id, device_credential, license_document, lease]
+      properties:
+        success: {type: boolean, const: true}
+        request_id: {type: string, format: uuid}
+        server_time: {type: string, format: date-time}
+        installation_id: {type: string, format: uuid}
+        device_credential: {type: object}
+        license_document: {$ref: '#/components/schemas/SignedEnvelope'}
+        lease: {$ref: '#/components/schemas/SignedEnvelope'}
+    HeartbeatResponse:
+      type: object
+      required: [success, request_id, server_time, lease, license_document]
+      properties:
+        success: {type: boolean, const: true}
+        request_id: {type: string, format: uuid}
+        server_time: {type: string, format: date-time}
+        lease: {$ref: '#/components/schemas/SignedEnvelope'}
+        license_document: {$ref: '#/components/schemas/SignedEnvelope'}
+    TransferRequest:
+      allOf:
+        - {$ref: '#/components/schemas/Base'}
+        - type: object
+          required: [idempotency_key, license_id, old_installation_id, new_installation_id, device_public_key, device_key_id, device_fingerprint, evidence]
+          properties:
+            idempotency_key: {type: string, format: uuid}
+            license_id: {type: string, format: uuid}
+            old_installation_id: {type: string, format: uuid}
+            new_installation_id: {type: string, format: uuid}
+            device_public_key: {type: string, contentEncoding: base64}
+            device_key_id: {type: string}
+            device_fingerprint: {type: string, pattern: '^[a-f0-9]{64}$'}
+            evidence: {type: object, required: [restore_id, restore_journal_hash, backup_origin]}
+    TransferStatusRequest:
+      allOf:
+        - {$ref: '#/components/schemas/Base'}
+        - type: object
+          required: [transfer_id, claim_token]
+          properties:
+            transfer_id: {type: string, format: uuid}
+            claim_token: {type: string, minLength: 32, maxLength: 255}
+    ErrorResponse:
+      type: object
+      required: [success, request_id, error]
+      properties:
+        success: {type: boolean, const: false}
+        request_id: {type: string, format: uuid}
+        error:
+          type: object
+          required: [code, message, fields, retryable]
+          properties:
+            code: {type: string, pattern: '^[A-Z][A-Z0-9_]+$'}
+            message: {type: string}
+            fields: {type: object}
+            retryable: {type: boolean}

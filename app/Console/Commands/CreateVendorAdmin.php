@@ -15,6 +15,7 @@ class CreateVendorAdmin extends Command
                             {--email= : Login email}
                             {--password= : Password; omit it to enter securely}
                             {--role=super_admin : admin or super_admin}
+                            {--permissions= : Comma-separated least-privilege grants for admin}
                             {--force : Update an existing account with the same email}';
 
     protected $description = 'Create or update a secure Vendor Portal administrator';
@@ -25,7 +26,29 @@ class CreateVendorAdmin extends Command
         $email = strtolower(trim((string) ($this->option('email') ?: $this->ask('Email'))));
         $password = (string) ($this->option('password') ?: $this->secret('Password'));
         $role = strtolower(trim((string) $this->option('role')));
+        $requestedPermissions = array_values(array_filter(array_map(
+            static fn (string $permission): string => trim($permission),
+            explode(',', (string) $this->option('permissions')),
+        )));
+        $permissions = $role === User::ROLE_SUPER_ADMIN
+            ? [User::PERMISSION_SYSTEM_ADMIN]
+            : ($requestedPermissions !== [] ? $requestedPermissions : [
+                User::PERMISSION_LICENSE_VIEW,
+                User::PERMISSION_CUSTOMER_MANAGE,
+                User::PERMISSION_CATALOG_MANAGE,
+                User::PERMISSION_LICENSE_CREATE,
+                User::PERMISSION_LICENSE_EDIT,
+                User::PERMISSION_INSTALLATION_MANAGE,
+                User::PERMISSION_AUDIT_VIEW,
+            ]);
 
+        if (array_diff($permissions, User::vendorPermissionCatalog()) !== []
+            || ($role === User::ROLE_ADMIN
+                && in_array(User::PERMISSION_SYSTEM_ADMIN, $permissions, true))) {
+            $this->error('One or more vendor permissions are invalid for this role.');
+
+            return self::FAILURE;
+        }
         $validator = Validator::make(
             compact('name', 'email', 'password', 'role'),
             [
@@ -61,6 +84,7 @@ class CreateVendorAdmin extends Command
             'email' => $email,
             'password' => Hash::make($password),
             'role' => $role,
+            'vendor_permissions' => array_values(array_unique($permissions)),
             'is_active' => true,
         ];
 

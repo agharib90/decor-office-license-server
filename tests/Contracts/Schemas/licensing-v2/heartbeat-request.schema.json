@@ -1,0 +1,20 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://decor-office.example/contracts/licensing-v2/heartbeat-request.schema.json",
+    "title": "Decor Office licensing v2 heartbeat request",
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["schema_version", "request_id", "installation_id", "license_id", "current_lease_id", "current_lease_sequence", "current_lease_epoch", "client_time", "application_version", "machine_name"],
+    "properties": {
+        "schema_version": { "const": 2 },
+        "request_id": { "type": "string", "format": "uuid" },
+        "installation_id": { "type": "string", "format": "uuid" },
+        "license_id": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "current_lease_id": { "type": "string", "format": "uuid" },
+        "current_lease_sequence": { "type": "integer", "minimum": 1 },
+        "current_lease_epoch": { "type": "integer", "minimum": 1 },
+        "client_time": { "type": "string", "format": "date-time" },
+        "application_version": { "type": ["string", "null"], "maxLength": 80 },
+        "machine_name": { "type": ["string", "null"], "maxLength": 255 }
+    }
+}
