@@ -52,3 +52,12 @@ No failures occurred.
 - Full server suite with explicit testing environment and database: 143 tests, 756 assertions, passed in 22.96 seconds.
 - Full Decor Office suite on SQLite `:memory:`: 1010 tests, 5132 assertions, passed in 181.66 seconds; the real-network contract test was skipped as designed outside its isolated Compose harness.
 - No runtime database migration was executed.
+
+## Phase 4 - atomic device replacement transfer
+
+- Server targeted transfer workflow: 5 tests, 26 assertions, passed.
+- Decor Office transfer plus replacement-neutralizer/restore target: 8 tests, 62 assertions, passed.
+- Full server suite on explicit testing database: 148 tests, 782 assertions, passed.
+- Full Decor Office suite on SQLite `:memory:`: 1012 tests, 5143 assertions, passed; 1 real-network test skipped outside its isolated harness.
+- Transfer issuance failure rollback, duplicate request/approval, portal separation, and perpetual-offline acknowledgement were exercised.
+- Runtime migrations executed: NO.

@@ -23,6 +23,10 @@ abstract class LicenseV2Request extends FormRequest
             'installation_id',
             'license_id',
             'current_lease_id',
+            'idempotency_key',
+            'old_installation_id',
+            'new_installation_id',
+            'transfer_id',
         ] as $field) {
             if ($this->filled($field)) {
                 $normalized[$field] = Str::lower(

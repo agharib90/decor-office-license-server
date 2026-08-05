@@ -4,8 +4,9 @@ use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\LicenseController;
 use App\Http\Controllers\LicenseInstallationController;
-use App\Http\Controllers\OfflineActivationRequestController;
+use App\Http\Controllers\LicenseTransferController;
 use App\Http\Controllers\ModuleController;
+use App\Http\Controllers\OfflineActivationRequestController;
 use App\Http\Controllers\PlanController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\VendorDashboardController;
@@ -71,21 +72,29 @@ Route::middleware(['auth', 'vendor.portal'])
             [OfflineActivationRequestController::class, 'download'],
         )->name('offline-activation-requests.download');
 
-            Route::get('licenses/{license}/installations/create', [LicenseInstallationController::class, 'create'])
-                ->name('licenses.installations.create');
-            Route::post('licenses/{license}/installations', [LicenseInstallationController::class, 'store'])
-                ->name('licenses.installations.store');
-            Route::get('installations/{installation}', [LicenseInstallationController::class, 'show'])
-                ->name('installations.show');
-            Route::patch('installations/{installation}/disable', [LicenseInstallationController::class, 'disable'])
-                ->name('installations.disable');
-            Route::patch('installations/{installation}/reactivate', [LicenseInstallationController::class, 'reactivate'])
-                ->name('installations.reactivate');
-            Route::patch('installations/{installation}/revoke', [LicenseInstallationController::class, 'revoke'])
-                ->name('installations.revoke');
+        Route::get('licenses/{license}/installations/create', [LicenseInstallationController::class, 'create'])
+            ->name('licenses.installations.create');
+        Route::post('licenses/{license}/installations', [LicenseInstallationController::class, 'store'])
+            ->name('licenses.installations.store');
+        Route::get('installations/{installation}', [LicenseInstallationController::class, 'show'])
+            ->name('installations.show');
+        Route::patch('installations/{installation}/disable', [LicenseInstallationController::class, 'disable'])
+            ->name('installations.disable');
+        Route::patch('installations/{installation}/reactivate', [LicenseInstallationController::class, 'reactivate'])
+            ->name('installations.reactivate');
+        Route::patch('installations/{installation}/revoke', [LicenseInstallationController::class, 'revoke'])
+            ->name('installations.revoke');
 
-        Route::prefix('catalog')
-            ->name('catalog.')
+        Route::get('transfers', [LicenseTransferController::class, 'index'])
+            ->name('transfers.index');
+        Route::get('transfers/{transfer}', [LicenseTransferController::class, 'show'])
+            ->name('transfers.show');
+        Route::post('transfers/{transfer}/approve', [LicenseTransferController::class, 'approve'])
+            ->name('transfers.approve');
+        Route::post('transfers/{transfer}/reject', [LicenseTransferController::class, 'reject'])
+            ->name('transfers.reject');
+
+        Route::prefix('catalog')->name('catalog.')
             ->group(function () {
                 Route::resource('products', ProductController::class)
                     ->except(['destroy']);

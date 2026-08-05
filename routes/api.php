@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\V1\LicenseActivationController;
 use App\Http\Controllers\Api\V1\LicenseDeactivationController;
 use App\Http\Controllers\Api\V1\LicenseHeartbeatController;
 use App\Http\Controllers\Api\V2\CommercialLicenseController;
+use App\Http\Controllers\Api\V2\LicenseTransferController;
 use Illuminate\Support\Facades\Route;
 
 Route::post(
@@ -47,3 +48,17 @@ Route::post(
 )
     ->middleware('throttle:license-deactivation')
     ->name('api.v2.deactivate');
+
+Route::post(
+    '/v2/transfers',
+    [LicenseTransferController::class, 'store'],
+)
+    ->middleware('throttle:license-activation')
+    ->name('api.v2.transfers.store');
+
+Route::post(
+    '/v2/transfers/status',
+    [LicenseTransferController::class, 'status'],
+)
+    ->middleware('throttle:license-heartbeat')
+    ->name('api.v2.transfers.status');
