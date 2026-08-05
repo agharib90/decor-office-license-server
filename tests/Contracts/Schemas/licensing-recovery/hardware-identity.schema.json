@@ -1,0 +1,29 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://decor-office.example/contracts/licensing-recovery/hardware-identity.schema.json",
+    "title": "Decor Office hash-only hardware identity",
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["schema_version", "provider", "provider_version", "platform", "components"],
+    "properties": {
+        "schema_version": { "const": 1 },
+        "provider": { "type": "string", "pattern": "^[a-z0-9_-]{1,40}$" },
+        "provider_version": { "type": "string", "maxLength": 40 },
+        "platform": { "enum": ["windows", "linux", "unknown"] },
+        "components": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["product_uuid", "board_serial", "bios_serial", "system_disk_serial", "machine_id"],
+            "properties": {
+                "product_uuid": { "$ref": "#/$defs/hash" },
+                "board_serial": { "$ref": "#/$defs/hash" },
+                "bios_serial": { "$ref": "#/$defs/hash" },
+                "system_disk_serial": { "$ref": "#/$defs/hash" },
+                "machine_id": { "$ref": "#/$defs/hash" }
+            }
+        }
+    },
+    "$defs": {
+        "hash": { "type": ["string", "null"], "pattern": "^[a-f0-9]{64}$" }
+    }
+}

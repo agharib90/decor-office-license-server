@@ -41,6 +41,19 @@ return [
         'health_stale_minutes' => (int) env('LICENSE_OPERATION_HEALTH_STALE_MINUTES', 20),
     ],
 
+    'hardware_identity' => [
+        'weights' => [
+            'product_uuid' => 40,
+            'board_serial' => 30,
+            'bios_serial' => 15,
+            'system_disk_serial' => 10,
+            'machine_id' => 5,
+        ],
+        'strong_components' => ['product_uuid', 'board_serial'],
+        'same_device_threshold' => 0.80,
+        'different_device_threshold' => 0.45,
+    ],
+
     'backup' => [
         'directory' => env('LICENSE_BACKUP_DIRECTORY', 'private/backups'),
         'encryption_key_reference' => env('LICENSE_BACKUP_ENCRYPTION_KEY_REFERENCE'),

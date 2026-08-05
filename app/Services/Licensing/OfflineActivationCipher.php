@@ -19,6 +19,10 @@ class OfflineActivationCipher
 
     public const ALGORITHM = 'X25519-SealedBox';
 
+    public function __construct(
+        private readonly HardwareIdentityEvidence $hardwareIdentity,
+    ) {}
+
     public function decryptActivationRequest(
         array|string $envelope,
     ): array {
@@ -67,6 +71,15 @@ class OfflineActivationCipher
         );
 
         $this->assertActivationRequestPayload($payload);
+
+        if (array_key_exists('hardware_identity', $payload)) {
+            try {
+                $payload['hardware_identity'] = $this->hardwareIdentity
+                    ->normalize($payload['hardware_identity']);
+            } catch (\InvalidArgumentException $exception) {
+                throw $this->invalidFile($exception->getMessage());
+            }
+        }
 
         return $payload;
     }

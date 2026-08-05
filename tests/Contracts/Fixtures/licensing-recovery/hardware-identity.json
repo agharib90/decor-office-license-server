@@ -1,0 +1,13 @@
+{
+    "schema_version": 1,
+    "provider": "host-php",
+    "provider_version": "1",
+    "platform": "windows",
+    "components": {
+        "product_uuid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "board_serial": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "bios_serial": null,
+        "system_disk_serial": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "machine_id": null
+    }
+}

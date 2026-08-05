@@ -31,6 +31,13 @@ class ActivateLicenseV2Request extends LicenseV2Request
                 'max:80',
             ],
             'machine_name' => ['nullable', 'string', 'max:255'],
+            'hardware_identity' => ['nullable', 'array:schema_version,provider,provider_version,platform,components'],
+            'hardware_identity.schema_version' => ['required_with:hardware_identity', 'integer', 'in:1'],
+            'hardware_identity.provider' => ['required_with:hardware_identity', 'string', 'max:40', 'regex:/^[a-z0-9_-]+$/'],
+            'hardware_identity.provider_version' => ['required_with:hardware_identity', 'string', 'max:40'],
+            'hardware_identity.platform' => ['required_with:hardware_identity', 'string', 'in:windows,linux,unknown'],
+            'hardware_identity.components' => ['required_with:hardware_identity', 'array:product_uuid,board_serial,bios_serial,system_disk_serial,machine_id'],
+            'hardware_identity.components.*' => ['nullable', 'string', 'size:64', 'regex:/^[a-f0-9]{64}$/'],
         ];
     }
 }
