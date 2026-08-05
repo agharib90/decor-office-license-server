@@ -89,3 +89,12 @@ No failures occurred.
 - Full server suite on explicit isolated testing database: 159 tests, 830 assertions, passed in 20.13 seconds.
 - PHP lint passed for all application, migration, route, and test files.
 - Runtime migrations executed: NO. Real backup/restore executed: NO.
+
+## Phase 8 - production packaging and hardening
+
+- Production packaging target: 2 tests, 14 assertions, passed.
+- `compose.production.yml` configuration validation: exit 0.
+- Production application and unprivileged web image builds: exit 0 for both targets in 189.1 seconds total.
+- Image inspection: application UID 33, web UID 101, `mysqldump` available, PHP display errors disabled, Nginx configuration valid.
+- Full server suite on explicit isolated testing database: 161 tests, 844 assertions, passed in 22.93 seconds.
+- Production deployment executed: NO. Runtime/Pilot volumes touched: NO.

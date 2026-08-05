@@ -38,6 +38,7 @@ FROM php:8.4-fpm-bookworm AS runtime
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         curl \
+        default-mysql-client \
         git \
         gosu \
         libcurl4-openssl-dev \
@@ -101,9 +102,34 @@ COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
 COPY --from=vendor-development /app/vendor ./vendor
 
 
+FROM runtime AS production
+
+COPY docker/php/production.ini \
+    /usr/local/etc/php/conf.d/99-license-server-production.ini
+COPY docker/production/secret-entrypoint.sh \
+    /usr/local/bin/license-server-production-entrypoint
+
+RUN chmod 0555 /usr/local/bin/license-server-production-entrypoint \
+    && chown -R www-data:www-data storage bootstrap/cache
+
+USER www-data
+ENTRYPOINT ["license-server-production-entrypoint"]
+CMD ["php-fpm", "-F"]
+
+
 FROM nginx:1.27-alpine AS web
 
 COPY docker/nginx/default.conf \
     /etc/nginx/conf.d/default.conf
 COPY --from=runtime /var/www/html/public \
     /var/www/html/public
+
+
+FROM nginxinc/nginx-unprivileged:1.27-alpine AS production-web
+
+COPY docker/nginx/production.conf \
+    /etc/nginx/conf.d/default.conf
+COPY --from=production /var/www/html/public \
+    /var/www/html/public
+
+USER 101

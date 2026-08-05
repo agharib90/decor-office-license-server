@@ -1,0 +1,122 @@
+name: decor-office-license-server-production
+
+x-app-environment: &app-environment
+  APP_ENV: production
+  APP_DEBUG: "false"
+  APP_URL: ${LICENSE_SERVER_URL:?Set the canonical HTTPS LICENSE_SERVER_URL}
+  APP_KEY_FILE: /run/secrets/license_app_key
+  LOG_CHANNEL: stderr
+  LOG_LEVEL: warning
+  DB_CONNECTION: mysql
+  DB_HOST: ${LICENSE_DB_HOST:?Set LICENSE_DB_HOST}
+  DB_PORT: ${LICENSE_DB_PORT:-3306}
+  DB_DATABASE: ${LICENSE_DB_DATABASE:?Set LICENSE_DB_DATABASE}
+  DB_USERNAME: ${LICENSE_DB_USERNAME:?Set a least-privilege LICENSE_DB_USERNAME}
+  DB_PASSWORD_FILE: /run/secrets/license_db_password
+  MYSQL_ATTR_SSL_CA: /run/secrets/license_mysql_ca
+  MYSQL_ATTR_SSL_VERIFY_SERVER_CERT: "true"
+  CACHE_STORE: database
+  SESSION_DRIVER: database
+  QUEUE_CONNECTION: database
+  LICENSE_PRIVATE_KEY_PATH: /run/secrets/license_signing_private_key
+  LICENSE_PUBLIC_KEY_PATH: /run/secrets/license_signing_public_key
+  LICENSE_ENCRYPTION_PRIVATE_KEY_PATH: /run/secrets/license_encryption_private_key
+  LICENSE_ENCRYPTION_PUBLIC_KEY_PATH: /run/secrets/license_encryption_public_key
+  LICENSE_BACKUP_ENCRYPTION_KEY_REFERENCE: /run/secrets/license_backup_key
+
+x-app-service: &app-service
+  image: ${LICENSE_SERVER_IMAGE:?Use an immutable image tag or digest}
+  environment: *app-environment
+  secrets:
+    - license_app_key
+    - license_db_password
+    - license_mysql_ca
+    - license_signing_private_key
+    - license_signing_public_key
+    - license_encryption_private_key
+    - license_encryption_public_key
+    - license_backup_key
+  init: true
+  read_only: true
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,size=64m,mode=1777
+    - /var/www/html/storage:rw,noexec,nosuid,size=256m,uid=33,gid=33,mode=0770
+    - /var/www/html/bootstrap/cache:rw,noexec,nosuid,size=16m,uid=33,gid=33,mode=0770
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  pids_limit: 256
+  mem_limit: 768m
+  cpus: 1.0
+  restart: unless-stopped
+  deploy:
+    resources:
+      limits: {cpus: "1.0", memory: 768M, pids: 256}
+      reservations: {cpus: "0.25", memory: 256M}
+
+services:
+  app:
+    <<: *app-service
+    healthcheck:
+      test: [CMD, php, -r, "exit(@fsockopen('127.0.0.1', 9000) ? 0 : 1);"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  web:
+    image: ${LICENSE_SERVER_WEB_IMAGE:?Use an immutable web image tag or digest}
+    ports:
+      - "127.0.0.1:${LICENSE_SERVER_PROXY_PORT:-8080}:8080"
+    depends_on:
+      app: {condition: service_healthy}
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m,mode=1777
+      - /var/cache/nginx:rw,noexec,nosuid,size=32m,uid=101,gid=101,mode=0770
+      - /var/run:rw,noexec,nosuid,size=8m,uid=101,gid=101,mode=0770
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 128
+    mem_limit: 128m
+    cpus: 0.5
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:8080/api/health/live]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    deploy:
+      resources:
+        limits: {cpus: "0.5", memory: 128M, pids: 128}
+        reservations: {cpus: "0.10", memory: 32M}
+
+  queue:
+    <<: *app-service
+    command: [php, artisan, queue:work, "--sleep=3", "--tries=3", "--timeout=300", "--max-time=3600"]
+    healthcheck:
+      test: [CMD, php, artisan, queue:monitor, "default:100"]
+      interval: 60s
+      timeout: 15s
+      retries: 3
+      start_period: 30s
+
+  scheduler:
+    <<: *app-service
+    command: [php, artisan, schedule:work]
+    healthcheck:
+      test: [CMD, php, artisan, schedule:list]
+      interval: 60s
+      timeout: 15s
+      retries: 3
+      start_period: 30s
+
+secrets:
+  license_app_key: {external: true}
+  license_db_password: {external: true}
+  license_mysql_ca: {external: true}
+  license_signing_private_key: {external: true}
+  license_signing_public_key: {external: true}
+  license_encryption_private_key: {external: true}
+  license_encryption_public_key: {external: true}
+  license_backup_key: {external: true}
