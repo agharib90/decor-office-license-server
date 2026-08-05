@@ -154,7 +154,11 @@ class LicenseTransferWorkflowTest extends TestCase
     {
         $requested = app(LicenseTransferService::class)->request($this->requestData());
         $transfer = LicenseTransferRequest::query()->where('transfer_id', $requested['transfer_id'])->sole();
-        $admin = User::factory()->create(['role' => User::ROLE_ADMIN, 'is_active' => true]);
+        $admin = User::factory()->create([
+            'role' => User::ROLE_ADMIN,
+            'is_active' => true,
+            'vendor_permissions' => [],
+        ]);
         $this->actingAs($admin)->get(route('vendor.transfers.show', $transfer))->assertForbidden();
 
         app(LicenseTransferService::class)->reject($transfer, $this->operator, 'transfer-password', 'not verified');

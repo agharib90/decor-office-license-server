@@ -14,7 +14,7 @@ class LicenseTransferController extends Controller
 {
     public function index(Request $request): View
     {
-        $this->authorizeActor($request);
+        $this->authorizeActor($request, User::PERMISSION_TRANSFER_REVIEW);
 
         return view('vendor.transfers.index', [
             'transfers' => LicenseTransferRequest::query()
@@ -26,7 +26,7 @@ class LicenseTransferController extends Controller
 
     public function show(Request $request, LicenseTransferRequest $transfer): View
     {
-        $this->authorizeActor($request);
+        $this->authorizeActor($request, User::PERMISSION_TRANSFER_REVIEW);
         $transfer->load(['license.customer', 'oldInstallation', 'newInstallation', 'approver']);
 
         return view('vendor.transfers.show', compact('transfer'));
@@ -34,7 +34,7 @@ class LicenseTransferController extends Controller
 
     public function approve(Request $request, LicenseTransferRequest $transfer, LicenseTransferService $transfers): RedirectResponse
     {
-        $actor = $this->authorizeActor($request);
+        $actor = $this->authorizeActor($request, User::PERMISSION_TRANSFER_APPROVE);
         $data = $request->validate([
             'current_password' => ['required', 'string'],
             'acknowledge_offline_limitation' => ['nullable', 'boolean'],
@@ -53,7 +53,7 @@ class LicenseTransferController extends Controller
 
     public function reject(Request $request, LicenseTransferRequest $transfer, LicenseTransferService $transfers): RedirectResponse
     {
-        $actor = $this->authorizeActor($request);
+        $actor = $this->authorizeActor($request, User::PERMISSION_TRANSFER_APPROVE);
         $data = $request->validate([
             'current_password' => ['required', 'string'],
             'reason' => ['required', 'string', 'max:500'],
@@ -68,10 +68,10 @@ class LicenseTransferController extends Controller
         return back()->with('success', 'Transfer rejected.');
     }
 
-    private function authorizeActor(Request $request): User
+    private function authorizeActor(Request $request, string $permission): User
     {
         $actor = $request->user();
-        abort_unless($actor instanceof User && $actor->isSuperAdmin(), 403);
+        abort_unless($actor instanceof User && $actor->hasVendorPermission($permission), 403);
 
         return $actor;
     }

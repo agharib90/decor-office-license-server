@@ -83,15 +83,20 @@ Route::middleware(['auth', 'vendor.portal'])
         Route::patch('installations/{installation}/reactivate', [LicenseInstallationController::class, 'reactivate'])
             ->name('installations.reactivate');
         Route::patch('installations/{installation}/revoke', [LicenseInstallationController::class, 'revoke'])
+            ->middleware('vendor.permission:license_revoke')
             ->name('installations.revoke');
 
         Route::get('transfers', [LicenseTransferController::class, 'index'])
+            ->middleware('vendor.permission:transfer_review')
             ->name('transfers.index');
         Route::get('transfers/{transfer}', [LicenseTransferController::class, 'show'])
+            ->middleware('vendor.permission:transfer_review')
             ->name('transfers.show');
         Route::post('transfers/{transfer}/approve', [LicenseTransferController::class, 'approve'])
+            ->middleware('vendor.permission:transfer_approve')
             ->name('transfers.approve');
         Route::post('transfers/{transfer}/reject', [LicenseTransferController::class, 'reject'])
+            ->middleware('vendor.permission:transfer_approve')
             ->name('transfers.reject');
 
         Route::prefix('catalog')->name('catalog.')

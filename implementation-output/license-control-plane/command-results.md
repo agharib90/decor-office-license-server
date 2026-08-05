@@ -61,3 +61,12 @@ No failures occurred.
 - Full Decor Office suite on SQLite `:memory:`: 1012 tests, 5143 assertions, passed; 1 real-network test skipped outside its isolated harness.
 - Transfer issuance failure rollback, duplicate request/approval, portal separation, and perpetual-offline acknowledgement were exercised.
 - Runtime migrations executed: NO.
+
+## Phase 5 - authorization, state, and bootstrap governance
+
+- Server targeted permission/status/authentication/transfer gate: 18 tests, 78 assertions, passed.
+- Decor Office bootstrap/forced-change target: 22 tests, 113 assertions, passed.
+- Full server suite on explicit testing database: 152 tests, 804 assertions, passed in 30.39 seconds.
+- Full Decor Office suite on SQLite `:memory:`: 1012 tests, 5143 assertions, passed; 1 isolated-network test skipped.
+- Source scan found no application reference to the removed known bootstrap password.
+- Runtime migrations executed: NO.

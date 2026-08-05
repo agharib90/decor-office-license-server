@@ -102,7 +102,7 @@
                 <a href="{{ route('vendor.dashboard') }}" @class(['active' => request()->routeIs('vendor.dashboard')])>لوحة التحكم</a>
                 <a href="{{ route('vendor.customers.index') }}" @class(['active' => request()->routeIs('vendor.customers.*')])>العملاء</a>
                 <a href="{{ route('vendor.licenses.index') }}" @class(['active' => request()->routeIs('vendor.licenses.*')])>التراخيص</a>
-                @if (auth()->user()->isSuperAdmin())
+                @if (auth()->user()->hasVendorPermission(\App\Models\User::PERMISSION_TRANSFER_REVIEW))
                     <a href="{{ route('vendor.transfers.index') }}" @class(['active' => request()->routeIs('vendor.transfers.*')])>Transfers</a>
                 @endif
                 <a href="{{ route('vendor.catalog.products.index') }}" @class(['active' => request()->routeIs('vendor.catalog.*')])>الكتالوج</a>
