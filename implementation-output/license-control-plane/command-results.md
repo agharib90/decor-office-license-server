@@ -98,3 +98,16 @@ No failures occurred.
 - Image inspection: application UID 33, web UID 101, `mysqldump` available, PHP display errors disabled, Nginx configuration valid.
 - Full server suite on explicit isolated testing database: 161 tests, 844 assertions, passed in 22.93 seconds.
 - Production deployment executed: NO. Runtime/Pilot volumes touched: NO.
+## Final closure and acceptance gates
+
+- Offline encryption overlap plus authority-retention target: 7 tests, 32 assertions, passed.
+- Shared contract synchronization: 9 files byte-identical.
+- Server contract schema target: 5 tests, 22 assertions, passed.
+- Decor Office contract schema target: 5 tests, 22 assertions, passed.
+- Final full server suite on explicit `decor_license_server_testing`: **163 tests, 849 assertions, passed in 32.04 seconds**.
+- Final full Decor Office suite on SQLite `:memory:`: **1015 passed, 5149 assertions, 2 isolated-network tests skipped, in 101.94 seconds**.
+- Final isolated real HTTP/transfer run: **2 tests, 48 assertions, passed in 48.99 seconds**; total Compose wall time 119.2 seconds.
+- Fresh MySQL migration included `2026_08_05_160000_restrict_license_installation_deletion.php` and passed.
+- Encrypted backup was decrypted/imported into the second tmpfs MySQL; authority counts, completed transfer, audit UUID/hash continuity verified.
+- Dedicated E2E containers/network were removed with `docker compose down` and no `-v`.
+- Runtime migrations/deployment/volumes touched: **NO**.

@@ -25,3 +25,7 @@ Decor Office selects a public key by signed `key_id`, rejects unknown/revoked
 entries and expired trust windows, and accepts both keys during overlap. A v1
 envelope without `key_id` continues to use the legacy single public key. Empty
 bundles temporarily preserve the same single-key behavior for migration.
+
+## Offline X25519 encryption rotation
+
+The current offline request-decryption pair stays in `license.offline.encryption.private_key_path` / `public_key_path`. Publish the next public key before switching current. Put the previous pair in `license.offline.encryption.keys` with its derived `key_id`, external secret paths, and status `retiring` for a bounded maximum request lifetime. The cipher selects only the envelope `recipient_key_id`, verifies key ID and pair, and ignores entries with `revoked_at`. After the overlap and artifact reconciliation, mark the old entry revoked, verify old-recipient requests fail with `OFFLINE_KEY_MISMATCH`, then remove its private secret under dual control. Signing and encryption retirement are separate changes and require separate evidence.
