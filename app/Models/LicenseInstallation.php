@@ -22,6 +22,7 @@ class LicenseInstallation extends Model
         'status',
         'lease_epoch',
         'last_lease_sequence',
+        'authority_revision',
         'machine_name',
         'application_version',
         'device_fingerprint',
@@ -40,6 +41,7 @@ class LicenseInstallation extends Model
         return [
             'lease_epoch' => 'integer',
             'last_lease_sequence' => 'integer',
+            'authority_revision' => 'integer',
             'activated_at' => 'datetime',
             'first_seen_at' => 'datetime',
             'last_seen_at' => 'datetime',

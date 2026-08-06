@@ -19,6 +19,7 @@ class OfflineLicenseIssuanceService
     public function __construct(
         private readonly OfflineLicenseIssuer $issuer,
         private readonly CanonicalJson $canonicalJson,
+        private readonly LicenseAuthorityRevisionService $revisions,
     ) {}
 
     /**
@@ -113,7 +114,9 @@ class OfflineLicenseIssuanceService
                     return ['issuance' => $current, 'created' => false];
                 }
 
-                $revision = ($current?->revision ?? 0) + 1;
+                $revision = $this->revisions->next(
+                    $lockedInstallation,
+                );
                 $package = $this->issuer->issue(
                     $lockedLicense,
                     $lockedInstallation,

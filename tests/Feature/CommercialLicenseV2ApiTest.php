@@ -100,6 +100,11 @@ class CommercialLicenseV2ApiTest extends TestCase
                 'lease',
             ])
             ->json();
+        $this->assertSame(
+            1,
+            $activation['license_document']['payload']['artifact_revision'],
+        );
+
         $replayedActivation = $this->postJson(
             route('api.v2.activate'),
             $activationData,
@@ -125,6 +130,11 @@ class CommercialLicenseV2ApiTest extends TestCase
             ->assertJsonPath('lease.payload.status', 'active')
             ->json();
 
+        $this->assertSame(
+            2,
+            $active['license_document']['payload']['artifact_revision'],
+        );
+
         $this->license->update(['status' => License::STATUS_SUSPENDED]);
         $suspended = $this->authenticatedPost(
             route('api.v2.heartbeat'),
@@ -140,6 +150,11 @@ class CommercialLicenseV2ApiTest extends TestCase
             )
             ->json();
 
+        $this->assertSame(
+            3,
+            $suspended['license_document']['payload']['artifact_revision'],
+        );
+
         $this->license->update(['status' => License::STATUS_ACTIVE]);
         $reactivated = $this->authenticatedPost(
             route('api.v2.heartbeat'),
@@ -151,6 +166,15 @@ class CommercialLicenseV2ApiTest extends TestCase
             ->assertJsonPath('lease.payload.status', 'active')
             ->assertJsonPath('license_document.payload.status', 'active')
             ->json();
+
+        $this->assertSame(
+            4,
+            $reactivated['license_document']['payload']['artifact_revision'],
+        );
+        $this->assertSame(
+            4,
+            LicenseInstallation::query()->sole()->authority_revision,
+        );
 
         $deactivationData = [
             'schema_version' => 2,

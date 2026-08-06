@@ -12,6 +12,7 @@ class CommercialLicenseDocumentService
 {
     public function __construct(
         private readonly LicenseLeaseSigner $signer,
+        private readonly LicenseAuthorityRevisionService $revisions,
     ) {}
 
     /** @return array<string,mixed> */
@@ -55,8 +56,11 @@ class CommercialLicenseDocumentService
             ->values()
             ->all();
 
+        $artifactRevision = $this->revisions->next($installation);
+
         return $this->signer->signV2Envelope([
             'document_id' => (string) Str::uuid(),
+            'artifact_revision' => $artifactRevision,
             'license_id' => $license->license_id,
             'installation_id' => $installation->installation_id,
             'customer_id' => (string) $license->customer->customer_code,
