@@ -13,6 +13,8 @@ $paths = [
     'tests/Contracts/Schemas/licensing-v2/heartbeat-request.schema.json',
     'tests/Contracts/Schemas/licensing-v2/heartbeat-response.schema.json',
     'tests/Contracts/Schemas/licensing-v2/error-response.schema.json',
+    'tests/Contracts/Fixtures/licensing-recovery/hardware-identity.json',
+    'tests/Contracts/Schemas/licensing-recovery/hardware-identity.schema.json',
 ];
 $failures = [];
 

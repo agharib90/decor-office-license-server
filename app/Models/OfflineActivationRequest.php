@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class OfflineActivationRequest extends Model
 {
@@ -41,12 +42,28 @@ class OfflineActivationRequest extends Model
         'license_filename',
         'license_file_sha256',
         'issued_file_contents',
+        'rebind_status',
+        'rebind_license_id',
+        'rebind_old_installation_id',
+        'hardware_match_json',
+        'rebind_reason',
+        'rebind_reviewed_by',
+        'rebind_reviewed_at',
+        'rebind_idempotency_key',
     ];
 
     protected $hidden = [
         'device_public_key',
         'payload',
         'issued_file_contents',
+        'rebind_status',
+        'rebind_license_id',
+        'rebind_old_installation_id',
+        'hardware_match_json',
+        'rebind_reason',
+        'rebind_reviewed_by',
+        'rebind_reviewed_at',
+        'rebind_idempotency_key',
     ];
 
     protected function casts(): array
@@ -56,6 +73,8 @@ class OfflineActivationRequest extends Model
             'imported_at' => 'datetime',
             'payload' => 'array',
             'issued_at' => 'datetime',
+            'hardware_match_json' => 'array',
+            'rebind_reviewed_at' => 'datetime',
         ];
     }
 
@@ -85,5 +104,10 @@ class OfflineActivationRequest extends Model
     public function issuedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'issued_by');
+    }
+
+    public function issuances(): HasMany
+    {
+        return $this->hasMany(OfflineLicenseIssuance::class);
     }
 }

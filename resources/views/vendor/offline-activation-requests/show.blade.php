@@ -48,6 +48,63 @@
     </section>
 
     @if ($activationRequest->status === \App\Models\OfflineActivationRequest::STATUS_PENDING)
+        @if (($activationRequest->payload['request_type'] ?? null) === 'same_device_recovery')
+            <section class="card">
+                <div class="card-body">
+                    <div class="section-heading">
+                        <div><h2>مراجعة إعادة ربط نفس الجهاز</h2><p>تعرض المقارنة أسماء العناصر ونتيجتها فقط؛ لا تُعرض أو تُسجّل أي قيم Hardware خام.</p></div>
+                    </div>
+                    @error('rebind')<div class="error">{{ $message }}</div>@enderror
+                    @forelse ($recoveryCandidates as $candidate)
+                        @php
+                            $oldIssuance = $candidate['issuance'];
+                            $match = $candidate['match'];
+                            $candidateLicense = $oldIssuance->license;
+                            $oldKeyId = $oldIssuance->installation?->metadata['device_key_id'] ?? 'غير متاح';
+                        @endphp
+                        <article class="card card-body" style="margin-bottom: 16px;">
+                            <div class="grid grid-2">
+                                <dl class="details-list">
+                                    <div><dt>الترخيص</dt><dd class="code">{{ $candidateLicense->license_id }}</dd></div>
+                                    <div><dt>Installation ID القديم</dt><dd class="code">{{ $oldIssuance->installation?->installation_id }}</dd></div>
+                                    <div><dt>Installation ID الجديد</dt><dd class="code">{{ $activationRequest->installation_id }}</dd></div>
+                                    <div><dt>بصمة المفتاح القديم</dt><dd class="code">{{ $oldKeyId }}</dd></div>
+                                    <div><dt>بصمة المفتاح الجديد</dt><dd class="code">{{ $deviceKeyId }}</dd></div>
+                                    <div><dt>بداية الاشتراك</dt><dd>{{ $candidateLicense->starts_at?->format('Y-m-d H:i:s') }}</dd></div>
+                                    <div><dt>نهاية الاشتراك</dt><dd>{{ $candidateLicense->expires_at?->format('Y-m-d H:i:s') ?? 'دائم' }}</dd></div>
+                                    <div><dt>المدة المتبقية</dt><dd>{{ $candidateLicense->expires_at ? max(0, now()->diffInDays($candidateLicense->expires_at, false)) . ' يوم' : 'دائم' }}</dd></div>
+                                    <div><dt>تأثير السعة</dt><dd>0</dd></div>
+                                </dl>
+                                <dl class="details-list">
+                                    <div><dt>القرار</dt><dd>{{ $match['decision'] }}</dd></div>
+                                    <div><dt>الدرجة</dt><dd>{{ $match['score'] }} / {{ $match['possible_score'] }} ({{ number_format($match['confidence'] * 100, 1) }}%)</dd></div>
+                                    <div><dt>مطابق</dt><dd>{{ implode('، ', $match['matched']) ?: 'لا يوجد' }}</dd></div>
+                                    <div><dt>متعارض</dt><dd>{{ implode('، ', $match['conflicting']) ?: 'لا يوجد' }}</dd></div>
+                                    <div><dt>غير متاح</dt><dd>{{ implode('، ', $match['unavailable']) ?: 'لا يوجد' }}</dd></div>
+                                </dl>
+                            </div>
+                            @if ($match['decision'] === \App\Services\Licensing\HardwareIdentityMatcher::SAME_DEVICE && auth()->user()?->hasVendorPermission(\App\Models\User::PERMISSION_SAME_DEVICE_REBIND_APPROVE))
+                                <form method="POST" action="{{ route('vendor.offline-activation-requests.rebind', $activationRequest) }}">
+                                    @csrf
+                                    <input type="hidden" name="license_id" value="{{ $candidateLicense->id }}">
+                                    <input type="hidden" name="idempotency_key" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
+                                    <div class="grid grid-2">
+                                        <div class="field"><label>السبب الإجباري</label><textarea name="reason" required minlength="10" maxlength="500"></textarea></div>
+                                        <div class="field"><label>كلمة المرور الحالية</label><input type="password" name="current_password" required autocomplete="current-password"></div>
+                                    </div>
+                                    <button class="button button-primary" type="submit">إعادة ربط نفس الجهاز وإصدار ملف للمدة المتبقية</button>
+                                </form>
+                            @else
+                                <div class="notice">لا يمكن اعتماد إعادة الربط تلقائيًا. استخدم مسار استبدال الجهاز / نقل الترخيص. <a href="{{ route('vendor.transfers.index') }}">فتح مسار النقل</a></div>
+                            @endif
+                        </article>
+                    @empty
+                        <div class="empty">لا توجد بصمة سابقة موثوقة قابلة للمقارنة. يجب استخدام مراجعة/نقل الترخيص.</div>
+                    @endforelse
+                </div>
+            </section>
+        @else
+
         <section class="card">
             <div class="card-body">
                 <div class="section-heading">
@@ -62,6 +119,7 @@
                 @else
                     <form method="POST" action="{{ route('vendor.offline-activation-requests.issue', $activationRequest) }}">
                         @csrf
+                        <input type="hidden" name="idempotency_key" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
                         <div style="max-width: 720px; margin-bottom: 16px;">
                             <label for="license_id">ترخيص العميل</label>
                             <select id="license_id" name="license_id" required>
@@ -84,6 +142,7 @@
                 @endif
             </div>
         </section>
+        @endif
     @elseif ($activationRequest->status === \App\Models\OfflineActivationRequest::STATUS_ISSUED)
         <section class="grid grid-2" style="align-items: start;">
             <div class="card"><div class="card-body">

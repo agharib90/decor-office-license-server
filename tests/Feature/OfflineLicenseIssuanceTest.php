@@ -8,12 +8,14 @@ use App\Models\LicenseEvent;
 use App\Models\LicenseInstallation;
 use App\Models\Module;
 use App\Models\OfflineActivationRequest;
+use App\Models\OfflineLicenseIssuance;
 use App\Models\Plan;
 use App\Models\Product;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -35,6 +37,8 @@ class OfflineLicenseIssuanceTest extends TestCase
     {
         parent::setUp();
 
+        Storage::fake('local');
+
         $this->directory = storage_path(
             'framework/testing/offline-issuance-'.Str::uuid(),
         );
@@ -49,14 +53,10 @@ class OfflineLicenseIssuanceTest extends TestCase
 
         config([
             'license.offline.format_version' => 1,
-            'license.offline.encryption.private_key_path' =>
-                $this->encryptionPrivateKeyPath,
-            'license.offline.encryption.public_key_path' =>
-                $this->encryptionPublicKeyPath,
-            'license.signing.private_key_path' =>
-                $this->signingPrivateKeyPath,
-            'license.signing.public_key_path' =>
-                $this->signingPublicKeyPath,
+            'license.offline.encryption.private_key_path' => $this->encryptionPrivateKeyPath,
+            'license.offline.encryption.public_key_path' => $this->encryptionPublicKeyPath,
+            'license.signing.private_key_path' => $this->signingPrivateKeyPath,
+            'license.signing.public_key_path' => $this->signingPublicKeyPath,
         ]);
 
         Artisan::call('license:generate-encryption-key');
@@ -111,8 +111,7 @@ class OfflineLicenseIssuanceTest extends TestCase
             'HOSTED',
             product: $product,
             overrides: [
-                'deployment_mode' =>
-                    License::DEPLOYMENT_HOSTED_MANAGED,
+                'deployment_mode' => License::DEPLOYMENT_HOSTED_MANAGED,
             ],
         );
 
@@ -278,8 +277,7 @@ class OfflineLicenseIssuanceTest extends TestCase
         $admin = $this->admin();
         [$license, $product] = $this->license(
             overrides: [
-                'deployment_mode' =>
-                    License::DEPLOYMENT_HOSTED_MANAGED,
+                'deployment_mode' => License::DEPLOYMENT_HOSTED_MANAGED,
             ],
         );
         [$activationRequest] = $this->activationRequest($product);
@@ -368,8 +366,7 @@ class OfflineLicenseIssuanceTest extends TestCase
         [$activationRequest] = $this->activationRequest($product);
 
         $otherLicense->installations()->create([
-            'installation_id' =>
-                $activationRequest->installation_id,
+            'installation_id' => $activationRequest->installation_id,
             'status' => LicenseInstallation::STATUS_ACTIVE,
             'machine_name' => 'OTHER-SERVER',
             'activated_at' => now(),
@@ -433,6 +430,337 @@ class OfflineLicenseIssuanceTest extends TestCase
         );
     }
 
+    public function test_artifact_redownload_is_exact_unlimited_and_audited(): void
+    {
+        $admin = $this->admin();
+        [$license, $product] = $this->license();
+        [$activationRequest] = $this->activationRequest($product);
+
+        $this->actingAs($admin)->post(
+            route('vendor.offline-activation-requests.issue', $activationRequest),
+            ['license_id' => $license->id, 'idempotency_key' => (string) Str::uuid()],
+        )->assertSessionHasNoErrors();
+
+        $issuance = OfflineLicenseIssuance::query()->firstOrFail();
+        $expected = $issuance->artifact_contents;
+        $url = route('vendor.licenses.artifacts.download', [$license, $issuance]);
+
+        $first = $this->actingAs($admin)->get($url);
+        $second = $this->actingAs($admin)->get($url);
+
+        $this->assertSame($expected, $first->streamedContent());
+        $this->assertSame($expected, $second->streamedContent());
+        $this->assertSame(hash('sha256', $expected), $issuance->artifact_sha256);
+        $this->assertDatabaseCount('licenses', 1);
+        $this->assertDatabaseCount('license_installations', 1);
+        $this->assertDatabaseCount('offline_license_issuances', 1);
+        $this->assertSame(
+            2,
+            LicenseEvent::query()
+                ->where('event_type', 'license_artifact_downloaded')
+                ->count(),
+        );
+    }
+
+    public function test_reissue_creates_only_real_immutable_revisions(): void
+    {
+        $admin = $this->admin();
+        [$license, $product] = $this->license();
+        [$activationRequest] = $this->activationRequest($product);
+
+        $this->actingAs($admin)->post(
+            route('vendor.offline-activation-requests.issue', $activationRequest),
+            ['license_id' => $license->id, 'idempotency_key' => (string) Str::uuid()],
+        )->assertSessionHasNoErrors();
+
+        $revisionOne = OfflineLicenseIssuance::query()->firstOrFail();
+        $expiresAt = $license->expires_at->copy();
+
+        $this->actingAs($admin)->post(
+            route('vendor.licenses.artifacts.reissue', [$license, $revisionOne]),
+            [
+                'reason' => 'No commercial change verification',
+                'current_password' => 'password',
+                'idempotency_key' => (string) Str::uuid(),
+            ],
+        )->assertSessionHasNoErrors();
+
+        $this->assertDatabaseCount('offline_license_issuances', 1);
+
+        $license->update(['max_users' => $license->max_users + 1]);
+
+        $reissuePayload = [
+            'reason' => 'Approved user entitlement increase',
+            'current_password' => 'password',
+            'idempotency_key' => (string) Str::uuid(),
+        ];
+        $reissueUrl = route(
+            'vendor.licenses.artifacts.reissue',
+            [$license, $revisionOne],
+        );
+
+        $this->actingAs($admin)->post($reissueUrl, $reissuePayload)
+            ->assertSessionHasNoErrors();
+        $this->actingAs($admin)->post($reissueUrl, $reissuePayload)
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseCount('offline_license_issuances', 2);
+        $this->assertSame(
+            1,
+            LicenseEvent::query()
+                ->where('event_type', 'license_artifact_reissued')
+                ->count(),
+        );
+        $revisionOne->refresh();
+        $revisionTwo = OfflineLicenseIssuance::query()
+            ->where('revision', 2)
+            ->firstOrFail();
+
+        $this->assertFalse($revisionOne->is_current);
+        $this->assertTrue($revisionTwo->is_current);
+        $this->assertSame($revisionOne->id, $revisionTwo->supersedes_id);
+        $this->assertTrue($expiresAt->equalTo($license->fresh()->expires_at));
+        $this->assertNotSame(
+            $revisionOne->artifact_sha256,
+            $revisionTwo->artifact_sha256,
+        );
+
+        $oldDownload = $this->actingAs($admin)->get(
+            route('vendor.licenses.artifacts.download', [$license, $revisionOne]),
+        );
+        $this->assertSame(
+            $revisionOne->artifact_contents,
+            $oldDownload->streamedContent(),
+        );
+    }
+
+    public function test_artifact_routes_enforce_permission_and_parent_scope(): void
+    {
+        $admin = $this->admin();
+        [$license, $product] = $this->license();
+        [$activationRequest] = $this->activationRequest($product);
+
+        $this->actingAs($admin)->post(
+            route('vendor.offline-activation-requests.issue', $activationRequest),
+            ['license_id' => $license->id, 'idempotency_key' => (string) Str::uuid()],
+        )->assertSessionHasNoErrors();
+
+        $issuance = OfflineLicenseIssuance::query()->firstOrFail();
+        $restricted = User::factory()->create([
+            'role' => User::ROLE_ADMIN,
+            'is_active' => true,
+            'vendor_permissions' => [User::PERMISSION_LICENSE_VIEW],
+        ]);
+
+        $this->actingAs($restricted)->get(
+            route('vendor.licenses.artifacts.download', [$license, $issuance]),
+        )->assertForbidden();
+
+        [$otherLicense] = $this->license('OTHER-SCOPE');
+        $this->actingAs($admin)->get(
+            route('vendor.licenses.artifacts.download', [$otherLicense, $issuance]),
+        )->assertNotFound();
+    }
+
+    public function test_same_device_rebind_preserves_expiry_capacity_and_audit_chain(): void
+    {
+        $admin = $this->admin();
+        [$license, $product] = $this->license();
+        $hardware = $this->hardwareIdentity('same-device');
+        [$originalRequest] = $this->activationRequest($product, [
+            'hardware_identity' => $hardware,
+        ]);
+
+        $this->actingAs($admin)->post(
+            route('vendor.offline-activation-requests.issue', $originalRequest),
+            ['license_id' => $license->id, 'idempotency_key' => (string) Str::uuid()],
+        )->assertSessionHasNoErrors();
+
+        $oldInstallation = LicenseInstallation::query()->firstOrFail();
+        $expiresAt = $license->expires_at->copy();
+        $maxInstallations = $license->max_installations;
+        [$recoveryRequest] = $this->activationRequest($product, [
+            'request_type' => 'same_device_recovery',
+            'current_license_id' => $license->license_id,
+            'hardware_identity' => $hardware,
+        ]);
+
+        $rebindUrl = route(
+            'vendor.offline-activation-requests.rebind',
+            $recoveryRequest,
+        );
+        $rebindPayload = [
+            'license_id' => $license->id,
+            'reason' => 'Approved recovery after operating system reinstall',
+            'current_password' => 'password',
+            'idempotency_key' => (string) Str::uuid(),
+        ];
+
+        $this->actingAs($admin)->post($rebindUrl, $rebindPayload)
+            ->assertSessionHasNoErrors();
+        $this->actingAs($admin)->post($rebindUrl, $rebindPayload)
+            ->assertSessionHasNoErrors();
+
+        $newInstallation = LicenseInstallation::query()
+            ->where('installation_id', $recoveryRequest->installation_id)
+            ->firstOrFail();
+        $oldInstallation->refresh();
+        $license->refresh();
+        $recoveryRequest->refresh();
+
+        $this->assertSame(LicenseInstallation::STATUS_REVOKED, $oldInstallation->status);
+        $this->assertSame(
+            'rebound_same_device',
+            $oldInstallation->metadata['authority_disabled_reason'],
+        );
+        $this->assertSame(LicenseInstallation::STATUS_ACTIVE, $newInstallation->status);
+        $this->assertSame('approved', $recoveryRequest->rebind_status);
+        $this->assertTrue($expiresAt->equalTo($license->expires_at));
+        $this->assertSame($maxInstallations, $license->max_installations);
+        $this->assertSame(
+            1,
+            LicenseInstallation::query()
+                ->where('license_id', $license->id)
+                ->where('status', LicenseInstallation::STATUS_ACTIVE)
+                ->count(),
+        );
+        $this->assertDatabaseCount('licenses', 1);
+        $this->assertDatabaseCount('offline_license_issuances', 2);
+        $this->assertDatabaseHas('license_events', [
+            'event_type' => 'same_device_rebind_approved',
+            'license_installation_id' => $newInstallation->id,
+        ]);
+        $this->assertSame(
+            1,
+            LicenseEvent::query()
+                ->where('event_type', 'same_device_rebind_approved')
+                ->count(),
+        );
+
+        $events = LicenseEvent::query()->orderBy('id')->get();
+
+        foreach ($events as $index => $event) {
+            $this->assertNotEmpty($event->event_hash);
+
+            if ($index > 0) {
+                $this->assertSame(
+                    $events[$index - 1]->event_hash,
+                    $event->previous_hash,
+                );
+            }
+        }
+
+        $this->assertStringNotContainsString('same-device', $events->toJson());
+    }
+
+    public function test_different_device_recovery_requires_transfer_and_keeps_old_authority(): void
+    {
+        $admin = $this->admin();
+        [$license, $product] = $this->license();
+        [$originalRequest] = $this->activationRequest($product, [
+            'hardware_identity' => $this->hardwareIdentity('old-device'),
+        ]);
+
+        $this->actingAs($admin)->post(
+            route('vendor.offline-activation-requests.issue', $originalRequest),
+            ['license_id' => $license->id, 'idempotency_key' => (string) Str::uuid()],
+        )->assertSessionHasNoErrors();
+
+        $oldInstallation = LicenseInstallation::query()->firstOrFail();
+        [$recoveryRequest] = $this->activationRequest($product, [
+            'request_type' => 'same_device_recovery',
+            'current_license_id' => $license->license_id,
+            'hardware_identity' => $this->hardwareIdentity('new-device'),
+        ]);
+
+        $this->actingAs($admin)->post(
+            route('vendor.offline-activation-requests.rebind', $recoveryRequest),
+            [
+                'license_id' => $license->id,
+                'reason' => 'Review hardware after replacement request',
+                'current_password' => 'password',
+                'idempotency_key' => (string) Str::uuid(),
+            ],
+        )->assertSessionHasErrors('rebind');
+
+        $this->assertSame(
+            LicenseInstallation::STATUS_ACTIVE,
+            $oldInstallation->fresh()->status,
+        );
+        $this->assertSame('requires_transfer', $recoveryRequest->fresh()->rebind_status);
+        $this->assertDatabaseCount('license_installations', 1);
+        $this->assertDatabaseCount('offline_license_issuances', 1);
+        $this->assertDatabaseHas('license_events', [
+            'event_type' => 'same_device_rebind_rejected',
+        ]);
+    }
+
+    public function test_same_device_rebind_requires_permission_and_current_password(): void
+    {
+        $admin = $this->admin();
+        [$license, $product] = $this->license();
+        $hardware = $this->hardwareIdentity('permission-device');
+        [$originalRequest] = $this->activationRequest($product, [
+            'hardware_identity' => $hardware,
+        ]);
+        $this->actingAs($admin)->post(
+            route('vendor.offline-activation-requests.issue', $originalRequest),
+            ['license_id' => $license->id, 'idempotency_key' => (string) Str::uuid()],
+        )->assertSessionHasNoErrors();
+
+        [$recoveryRequest] = $this->activationRequest($product, [
+            'request_type' => 'same_device_recovery',
+            'current_license_id' => $license->license_id,
+            'hardware_identity' => $hardware,
+        ]);
+        $payload = [
+            'license_id' => $license->id,
+            'reason' => 'Verify permission and password controls',
+            'current_password' => 'wrong-password',
+            'idempotency_key' => (string) Str::uuid(),
+        ];
+
+        $this->actingAs($admin)->post(
+            route('vendor.offline-activation-requests.rebind', $recoveryRequest),
+            $payload,
+        )->assertStatus(422);
+
+        $restricted = User::factory()->create([
+            'role' => User::ROLE_ADMIN,
+            'is_active' => true,
+            'vendor_permissions' => [
+                User::PERMISSION_SAME_DEVICE_REBIND_REVIEW,
+            ],
+        ]);
+        $payload['current_password'] = 'password';
+        $payload['idempotency_key'] = (string) Str::uuid();
+
+        $this->actingAs($restricted)->post(
+            route('vendor.offline-activation-requests.rebind', $recoveryRequest),
+            $payload,
+        )->assertForbidden();
+
+        $this->assertDatabaseCount('license_installations', 1);
+        $this->assertNull($recoveryRequest->fresh()->rebind_status);
+    }
+
+    private function hardwareIdentity(string $seed): array
+    {
+        return [
+            'schema_version' => 1,
+            'provider' => 'host-php',
+            'provider_version' => '1.0',
+            'platform' => 'linux',
+            'components' => [
+                'product_uuid' => hash('sha256', $seed.'-product'),
+                'board_serial' => hash('sha256', $seed.'-board'),
+                'bios_serial' => hash('sha256', $seed.'-bios'),
+                'system_disk_serial' => hash('sha256', $seed.'-disk'),
+                'machine_id' => hash('sha256', $seed.'-machine'),
+            ],
+        ];
+    }
+
     private function admin(): User
     {
         return User::factory()->create([
@@ -448,13 +776,13 @@ class OfflineLicenseIssuanceTest extends TestCase
     ): array {
         $customer = Customer::query()->create([
             'customer_code' => "CUS-{$suffix}-".Str::random(5),
-            'name' => "عميل {$suffix}",
+            'name' => "Ø¹Ù…ÙŠÙ„ {$suffix}",
             'status' => Customer::STATUS_ACTIVE,
         ]);
 
         $product ??= Product::query()->create([
             'code' => 'decor-office-'.strtolower($suffix),
-            'name_ar' => "ديكور أوفيس {$suffix}",
+            'name_ar' => "Ø¯ÙŠÙƒÙˆØ± Ø£ÙˆÙÙŠØ³ {$suffix}",
             'name_en' => "Decor Office {$suffix}",
             'is_active' => true,
         ]);
@@ -462,7 +790,7 @@ class OfflineLicenseIssuanceTest extends TestCase
         $plan = Plan::query()->create([
             'product_id' => $product->id,
             'code' => 'professional-'.strtolower($suffix).'-'.Str::random(4),
-            'name_ar' => 'الاحترافية',
+            'name_ar' => 'Ø§Ù„Ø§Ø­ØªØ±Ø§ÙÙŠØ©',
             'name_en' => 'Professional',
             'default_max_users' => 10,
             'is_custom' => false,
@@ -472,7 +800,7 @@ class OfflineLicenseIssuanceTest extends TestCase
         $module = Module::query()->create([
             'product_id' => $product->id,
             'code' => 'projects-'.strtolower($suffix).'-'.Str::random(4),
-            'name_ar' => 'المشروعات',
+            'name_ar' => 'Ø§Ù„Ù…Ø´Ø±ÙˆØ¹Ø§Øª',
             'name_en' => 'Projects',
             'sort_order' => 1,
             'is_active' => true,
@@ -485,8 +813,7 @@ class OfflineLicenseIssuanceTest extends TestCase
             'product_id' => $product->id,
             'plan_id' => $plan->id,
             'license_model' => License::MODEL_SUBSCRIPTION,
-            'deployment_mode' =>
-                License::DEPLOYMENT_LOCAL_HARDWARE,
+            'deployment_mode' => License::DEPLOYMENT_LOCAL_HARDWARE,
             'status' => License::STATUS_ACTIVE,
             'max_users' => 10,
             'starts_at' => now()->subDay(),
@@ -499,6 +826,7 @@ class OfflineLicenseIssuanceTest extends TestCase
 
     private function activationRequest(
         Product $product,
+        array $payloadOverrides = [],
     ): array {
         $deviceKeyPair = sodium_crypto_box_keypair();
         $requestId = (string) Str::uuid();
@@ -511,16 +839,16 @@ class OfflineLicenseIssuanceTest extends TestCase
             'request_id' => $requestId,
             'installation_id' => $installationId,
             'product_code' => $product->code,
-            'deployment_mode' =>
-                License::DEPLOYMENT_LOCAL_HARDWARE,
+            'deployment_mode' => License::DEPLOYMENT_LOCAL_HARDWARE,
             'machine_name' => 'OFFICE-SERVER-01',
             'application_version' => '1.0.0',
-            'device_fingerprint' =>
-                hash('sha256', 'device-'.$requestId),
+            'device_fingerprint' => hash('sha256', 'device-'.$requestId),
             'device_public_key' => $devicePublicKey,
             'generated_at' => CarbonImmutable::now('UTC')
                 ->toIso8601String(),
         ];
+
+        $payload = array_replace_recursive($payload, $payloadOverrides);
 
         $activationRequest =
             OfflineActivationRequest::query()->create([
@@ -528,14 +856,11 @@ class OfflineLicenseIssuanceTest extends TestCase
                 'installation_id' => $installationId,
                 'product_id' => $product->id,
                 'imported_by' => null,
-                'status' =>
-                    OfflineActivationRequest::STATUS_PENDING,
-                'deployment_mode' =>
-                    License::DEPLOYMENT_LOCAL_HARDWARE,
+                'status' => OfflineActivationRequest::STATUS_PENDING,
+                'deployment_mode' => License::DEPLOYMENT_LOCAL_HARDWARE,
                 'machine_name' => 'OFFICE-SERVER-01',
                 'application_version' => '1.0.0',
-                'device_fingerprint' =>
-                    $payload['device_fingerprint'],
+                'device_fingerprint' => $payload['device_fingerprint'],
                 'device_public_key' => $devicePublicKey,
                 'file_sha256' => hash('sha256', $requestId),
                 'generated_at' => now(),
@@ -581,8 +906,7 @@ class OfflineLicenseIssuanceTest extends TestCase
             true,
         );
         $signedContent = [
-            'schema_version' =>
-                $signedLicense['schema_version'],
+            'schema_version' => $signedLicense['schema_version'],
             'payload' => $signedLicense['payload'],
         ];
 
@@ -618,8 +942,7 @@ class OfflineLicenseIssuanceTest extends TestCase
 
         if (array_is_list($value)) {
             return array_map(
-                fn (mixed $item): mixed =>
-                    $this->normalizeCanonical($item),
+                fn (mixed $item): mixed => $this->normalizeCanonical($item),
                 $value,
             );
         }

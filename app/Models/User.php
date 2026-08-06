@@ -28,6 +28,14 @@ class User extends Authenticatable
 
     public const PERMISSION_LICENSE_ISSUE = 'license_issue';
 
+    public const PERMISSION_LICENSE_ARTIFACT_DOWNLOAD = 'license_artifact_download';
+
+    public const PERMISSION_LICENSE_ARTIFACT_REISSUE = 'license_artifact_reissue';
+
+    public const PERMISSION_SAME_DEVICE_REBIND_REVIEW = 'same_device_rebind_review';
+
+    public const PERMISSION_SAME_DEVICE_REBIND_APPROVE = 'same_device_rebind_approve';
+
     public const PERMISSION_INSTALLATION_MANAGE = 'installation_manage';
 
     public const PERMISSION_LICENSE_SUSPEND = 'license_suspend';
@@ -102,6 +110,10 @@ class User extends Authenticatable
             self::PERMISSION_LICENSE_CREATE,
             self::PERMISSION_LICENSE_EDIT,
             self::PERMISSION_LICENSE_ISSUE,
+            self::PERMISSION_LICENSE_ARTIFACT_DOWNLOAD,
+            self::PERMISSION_LICENSE_ARTIFACT_REISSUE,
+            self::PERMISSION_SAME_DEVICE_REBIND_REVIEW,
+            self::PERMISSION_SAME_DEVICE_REBIND_APPROVE,
             self::PERMISSION_INSTALLATION_MANAGE,
             self::PERMISSION_LICENSE_SUSPEND,
             self::PERMISSION_LICENSE_REACTIVATE,

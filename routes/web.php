@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\CustomerController;
+use App\Http\Controllers\LicenseArtifactController;
 use App\Http\Controllers\LicenseController;
 use App\Http\Controllers\LicenseInstallationController;
 use App\Http\Controllers\LicenseTransferController;
@@ -43,6 +44,18 @@ Route::middleware(['auth', 'vendor.portal'])
             ->except(['destroy']);
 
         Route::get(
+            'licenses/{license}/artifacts/{issuance}/download',
+            [LicenseArtifactController::class, 'download'],
+        )->middleware('vendor.permission:license_artifact_download')
+            ->name('licenses.artifacts.download');
+
+        Route::post(
+            'licenses/{license}/artifacts/{issuance}/reissue',
+            [LicenseArtifactController::class, 'reissue'],
+        )->middleware('vendor.permission:license_artifact_reissue')
+            ->name('licenses.artifacts.reissue');
+
+        Route::get(
             'offline-activation-requests',
             [OfflineActivationRequestController::class, 'index'],
         )->name('offline-activation-requests.index');
@@ -67,10 +80,17 @@ Route::middleware(['auth', 'vendor.portal'])
             [OfflineActivationRequestController::class, 'issue'],
         )->name('offline-activation-requests.issue');
 
+        Route::post(
+            'offline-activation-requests/{offlineActivationRequest}/rebind',
+            [OfflineActivationRequestController::class, 'rebind'],
+        )->middleware('vendor.permission:same_device_rebind_approve')
+            ->name('offline-activation-requests.rebind');
+
         Route::get(
             'offline-activation-requests/{offlineActivationRequest}/download',
             [OfflineActivationRequestController::class, 'download'],
-        )->name('offline-activation-requests.download');
+        )->middleware('vendor.permission:license_artifact_download')
+            ->name('offline-activation-requests.download');
 
         Route::get('licenses/{license}/installations/create', [LicenseInstallationController::class, 'create'])
             ->name('licenses.installations.create');

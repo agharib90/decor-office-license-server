@@ -32,6 +32,10 @@ return [
         'private/license-key-registry.json',
     ),
 
+    'artifacts' => [
+        'directory' => 'offline-license-artifacts',
+    ],
+
     'operations' => [
         'stale_installation_days' => (int) env('LICENSE_STALE_INSTALLATION_DAYS', 7),
         'offline_artifact_directory' => 'private/offline-artifacts',
@@ -39,6 +43,19 @@ return [
         'audit_export_directory' => 'private/audit-exports',
         'key_retirement_warning_days' => (int) env('LICENSE_KEY_RETIREMENT_WARNING_DAYS', 30),
         'health_stale_minutes' => (int) env('LICENSE_OPERATION_HEALTH_STALE_MINUTES', 20),
+    ],
+
+    'hardware_identity' => [
+        'weights' => [
+            'product_uuid' => 40,
+            'board_serial' => 30,
+            'bios_serial' => 15,
+            'system_disk_serial' => 10,
+            'machine_id' => 5,
+        ],
+        'strong_components' => ['product_uuid', 'board_serial'],
+        'same_device_threshold' => 0.80,
+        'different_device_threshold' => 0.45,
     ],
 
     'backup' => [
