@@ -81,10 +81,15 @@ class CommercialLicenseLifecycleServiceTest extends TestCase
         $this->assertFalse($activation['replayed']);
         $this->assertSame(1, $activation['body']['lease']['payload']['sequence']);
         $this->assertSame(1, $activation['body']['lease']['payload']['epoch']);
+        $this->assertSame(
+            1,
+            $activation['body']['license_document']['payload']['artifact_revision'],
+        );
         $this->assertDatabaseHas('license_installations', [
             'installation_id' => $this->installationId,
             'lease_epoch' => 1,
             'last_lease_sequence' => 1,
+            'authority_revision' => 1,
         ]);
         $credential = LicenseDeviceCredential::query()->sole();
         $this->assertSame(64, strlen($credential->credential_hash));
@@ -160,7 +165,15 @@ class CommercialLicenseLifecycleServiceTest extends TestCase
             ->heartbeat($request, $data);
 
         $this->assertSame(2, $renewed['body']['lease']['payload']['sequence']);
+        $this->assertSame(
+            2,
+            $renewed['body']['license_document']['payload']['artifact_revision'],
+        );
         $this->assertDatabaseCount('license_leases', 2);
+        $this->assertSame(
+            2,
+            LicenseInstallation::query()->sole()->authority_revision,
+        );
 
         [$competing, $competingData] = $this->heartbeatRequest(
             $activation['body']['lease'],
@@ -196,6 +209,10 @@ class CommercialLicenseLifecycleServiceTest extends TestCase
         $this->assertSame(
             2,
             LicenseInstallation::query()->sole()->last_lease_sequence,
+        );
+        $this->assertSame(
+            2,
+            LicenseInstallation::query()->sole()->authority_revision,
         );
         $this->assertDatabaseCount('license_leases', 2);
     }
