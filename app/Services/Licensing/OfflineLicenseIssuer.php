@@ -21,7 +21,8 @@ class OfflineLicenseIssuer
         License $license,
         LicenseInstallation $installation,
         OfflineActivationRequest $activationRequest,
-        int $artifactRevision = 1,
+        int $artifactRevision,
+        ?array $signedLease,
     ): array {
         $license->loadMissing([
             'customer',
@@ -36,9 +37,16 @@ class OfflineLicenseIssuer
             );
         }
 
-        if ($license->starts_at === null || $license->expires_at === null) {
+        if (
+            $license->starts_at === null
+            || (
+                $license->license_model
+                    !== License::MODEL_PERPETUAL
+                && $license->expires_at === null
+            )
+        ) {
             throw new RuntimeException(
-                'صيغة عميل Decor Office الحالية تتطلب تاريخ بداية وانتهاء للرخصة.',
+                'بيانات مدة الرخصة غير مكتملة ولا يمكن تمثيلها داخل ملف Decor Office.',
             );
         }
 
@@ -75,7 +83,7 @@ class OfflineLicenseIssuer
                 ->utc()
                 ->toIso8601String(),
             'expires_at' => $license->expires_at
-                ->copy()
+                ?->copy()
                 ->utc()
                 ->toIso8601String(),
             'maintenance_expires_at' => $license->maintenance_expires_at
@@ -90,7 +98,7 @@ class OfflineLicenseIssuer
         );
 
         $payload = [
-            'schema_version' => 1,
+            'schema_version' => 2,
             'artifact_revision' => $artifactRevision,
             'license_id' => $license->license_id,
             'installation_id' => $installation->installation_id,
@@ -101,6 +109,10 @@ class OfflineLicenseIssuer
             'issued_at' => $issuedAt->toIso8601String(),
             'signed_license' => $signedLicense,
         ];
+
+        if ($signedLease !== null) {
+            $payload['signed_lease'] = $signedLease;
+        }
 
         $envelope = $this->cipher->encryptLicensePackage(
             $payload,

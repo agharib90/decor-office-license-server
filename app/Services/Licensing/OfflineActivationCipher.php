@@ -407,11 +407,122 @@ class OfflineActivationCipher
             }
         }
 
-        if ((int) $payload['schema_version'] !== 1) {
+        $schemaVersion = (int) $payload['schema_version'];
+
+        if (! in_array($schemaVersion, [1, 2], true)) {
             throw new OfflineActivationException(
                 'OFFLINE_PAYLOAD_INVALID',
                 'إصدار بيانات ملف الرخصة غير مدعوم.',
             );
+        }
+
+        if ($schemaVersion === 2) {
+            foreach ([
+                'artifact_revision',
+                'device_key_id',
+                'signed_license',
+            ] as $field) {
+                if (
+                    ! array_key_exists($field, $payload)
+                    || $payload[$field] === ''
+                    || $payload[$field] === null
+                ) {
+                    throw new OfflineActivationException(
+                        'OFFLINE_PAYLOAD_INVALID',
+                        'بيانات سلطة التشغيل داخل ملف الرخصة غير مكتملة.',
+                    );
+                }
+            }
+
+            if (
+                ! is_int($payload['artifact_revision'])
+                || $payload['artifact_revision'] < 1
+            ) {
+                throw new OfflineActivationException(
+                    'OFFLINE_PAYLOAD_INVALID',
+                    'مراجعة ملف الرخصة غير صالحة.',
+                );
+            }
+
+            if (
+                ! is_string($payload['device_key_id'])
+                || trim($payload['device_key_id']) === ''
+                || strlen($payload['device_key_id']) > 80
+            ) {
+                throw new OfflineActivationException(
+                    'OFFLINE_PAYLOAD_INVALID',
+                    'معرّف مفتاح التثبيت داخل ملف الرخصة غير صالح.',
+                );
+            }
+
+            $signedLicense = $payload['signed_license'];
+
+            if (
+                ! is_array($signedLicense)
+                || array_is_list($signedLicense)
+                || ! is_array($signedLicense['payload'] ?? null)
+                || ! is_string($signedLicense['signature'] ?? null)
+                || trim($signedLicense['signature']) === ''
+            ) {
+                throw new OfflineActivationException(
+                    'OFFLINE_PAYLOAD_INVALID',
+                    'مستند الترخيص الموقّع داخل الملف غير صالح.',
+                );
+            }
+
+            $licenseModel = strtolower(trim((string) (
+                $signedLicense['payload']['license_model']
+                    ?? License::MODEL_SUBSCRIPTION
+            )));
+
+            if (! in_array(
+                $licenseModel,
+                [
+                    License::MODEL_SUBSCRIPTION,
+                    License::MODEL_PERPETUAL,
+                ],
+                true,
+            )) {
+                throw new OfflineActivationException(
+                    'OFFLINE_PAYLOAD_INVALID',
+                    'نموذج الترخيص داخل الملف غير مدعوم.',
+                );
+            }
+
+            $signedLease = $payload['signed_lease'] ?? null;
+
+            if (
+                $licenseModel !== License::MODEL_PERPETUAL
+                && ! is_array($signedLease)
+            ) {
+                throw new OfflineActivationException(
+                    'OFFLINE_PAYLOAD_INVALID',
+                    'ملف الاشتراك لا يحتوي على تصريح تشغيل موقّع.',
+                );
+            }
+
+            if (
+                $licenseModel === License::MODEL_PERPETUAL
+                && $signedLease !== null
+            ) {
+                throw new OfflineActivationException(
+                    'OFFLINE_PAYLOAD_INVALID',
+                    'الترخيص الدائم يجب أن يكون ملف ترخيص فقط دون Lease.',
+                );
+            }
+
+            if ($signedLease !== null && (
+                ! is_array($signedLease)
+                || array_is_list($signedLease)
+                || ! is_array($signedLease['payload'] ?? null)
+                || ! is_string($signedLease['signature'] ?? null)
+                || trim($signedLease['signature']) === ''
+            )) {
+                throw new OfflineActivationException(
+                    'OFFLINE_PAYLOAD_INVALID',
+                    'تصريح التشغيل الموقّع داخل الملف غير صالح.',
+                );
+            }
         }
 
         if (
