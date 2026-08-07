@@ -12,6 +12,7 @@ use App\Models\OfflineLicenseIssuance;
 use App\Models\Plan;
 use App\Models\Product;
 use App\Models\User;
+use App\Services\Licensing\OfflineLicenseIssuanceService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
@@ -211,6 +212,40 @@ class OfflineLicenseIssuanceTest extends TestCase
             $activationRequest->device_fingerprint,
             $payload['device_fingerprint'],
         );
+        $this->assertSame(2, $payload['schema_version']);
+
+        $signedLease = $payload['signed_lease'];
+        $leaseClaims = $this->verifySignedDocument($signedLease);
+
+        $this->assertSame(
+            $license->license_id,
+            $leaseClaims['license_id'],
+        );
+        $this->assertSame(
+            $installation->installation_id,
+            $leaseClaims['installation_id'],
+        );
+        $this->assertSame(1, $leaseClaims['sequence']);
+        $this->assertSame('active', $leaseClaims['status']);
+        $this->assertSame(
+            'offline',
+            $leaseClaims['authority_mode'],
+        );
+        $this->assertArrayNotHasKey(
+            'next_check_at',
+            $leaseClaims,
+        );
+        $this->assertDatabaseHas('license_leases', [
+            'license_id' => $license->id,
+            'license_installation_id' => $installation->id,
+            'sequence' => 1,
+            'status' => 'active',
+            'is_current' => true,
+        ]);
+        $this->assertSame(
+            1,
+            $installation->fresh()->last_lease_sequence,
+        );
 
         $signedLicense = $payload['signed_license'];
         $claims = $this->verifySignedDocument($signedLicense);
@@ -241,6 +276,158 @@ class OfflineLicenseIssuanceTest extends TestCase
             ->assertSee($license->license_id);
     }
 
+
+    public function test_perpetual_offline_file_is_license_only(): void
+    {
+        $admin = $this->admin();
+        [$license, $product] = $this->license(
+            overrides: [
+                'license_model' => License::MODEL_PERPETUAL,
+                'status' => License::STATUS_ACTIVE,
+                'expires_at' => null,
+                'grace_ends_at' => null,
+                'maintenance_expires_at' => now()->addYear(),
+                'version_entitlement' => '2026.x',
+            ],
+        );
+        [$activationRequest, $deviceKeyPair] =
+            $this->activationRequest($product);
+
+        $this->actingAs($admin)->post(
+            route(
+                'vendor.offline-activation-requests.issue',
+                $activationRequest,
+            ),
+            [
+                'license_id' => $license->id,
+                'idempotency_key' => (string) Str::uuid(),
+            ],
+        )->assertSessionHasNoErrors();
+
+        $activationRequest->refresh();
+        $installation = LicenseInstallation::query()->sole();
+        $payload = $this->decryptIssuedPackage(
+            json_decode(
+                $activationRequest->issued_file_contents,
+                true,
+                flags: JSON_THROW_ON_ERROR,
+            ),
+            $deviceKeyPair,
+        );
+
+        $this->assertSame(2, $payload['schema_version']);
+        $this->assertArrayNotHasKey('signed_lease', $payload);
+        $claims = $this->verifySignedDocument(
+            $payload['signed_license'],
+        );
+        $this->assertSame(
+            License::MODEL_PERPETUAL,
+            $claims['license_model'],
+        );
+        $this->assertNull($claims['expires_at']);
+        $this->assertSame(
+            '2026.x',
+            $claims['version_entitlement'],
+        );
+        $this->assertDatabaseCount('license_leases', 0);
+        $this->assertSame(
+            0,
+            $installation->fresh()->last_lease_sequence,
+        );
+    }
+
+    public function test_inactive_installation_cannot_replay_offline_authority(): void
+    {
+        $admin = $this->admin();
+        [$license, $product] = $this->license();
+        [$activationRequest] = $this->activationRequest($product);
+
+        $this->actingAs($admin)->post(
+            route(
+                'vendor.offline-activation-requests.issue',
+                $activationRequest,
+            ),
+            [
+                'license_id' => $license->id,
+                'idempotency_key' => (string) Str::uuid(),
+            ],
+        )->assertSessionHasNoErrors();
+
+        $installation = LicenseInstallation::query()->sole();
+        $installation->forceFill([
+            'status' => LicenseInstallation::STATUS_REVOKED,
+            'revoked_at' => now(),
+        ])->save();
+
+        try {
+            app(OfflineLicenseIssuanceService::class)->issue(
+                $license->fresh(),
+                $installation->fresh(),
+                $activationRequest->fresh(),
+                $admin,
+                'Attempted replay after revocation',
+                (string) Str::uuid(),
+            );
+
+            $this->fail(
+                'Revoked installation should not receive offline authority.',
+            );
+        } catch (\RuntimeException $exception) {
+            $this->assertStringContainsString(
+                'active installation',
+                $exception->getMessage(),
+            );
+        }
+
+        $this->assertDatabaseCount('offline_license_issuances', 1);
+        $this->assertDatabaseCount('license_leases', 1);
+    }
+
+    public function test_installation_epoch_change_creates_new_snapshot_revision(): void
+    {
+        $admin = $this->admin();
+        [$license, $product] = $this->license();
+        [$activationRequest] = $this->activationRequest($product);
+
+        $this->actingAs($admin)->post(
+            route(
+                'vendor.offline-activation-requests.issue',
+                $activationRequest,
+            ),
+            [
+                'license_id' => $license->id,
+                'idempotency_key' => (string) Str::uuid(),
+            ],
+        )->assertSessionHasNoErrors();
+
+        $installation = LicenseInstallation::query()->sole();
+        $installation->forceFill([
+            'lease_epoch' => max(
+                2,
+                (int) $installation->lease_epoch + 1,
+            ),
+        ])->save();
+
+        $result = app(OfflineLicenseIssuanceService::class)->issue(
+            $license->fresh(),
+            $installation->fresh(),
+            $activationRequest->fresh(),
+            $admin,
+            'Installation authority epoch advanced',
+            (string) Str::uuid(),
+        );
+
+        $this->assertTrue($result['created']);
+        $this->assertDatabaseCount('offline_license_issuances', 2);
+        $this->assertDatabaseCount('license_leases', 2);
+        $this->assertSame(
+            2,
+            OfflineLicenseIssuance::query()
+                ->where('is_current', true)
+                ->sole()
+                ->revision,
+        );
+    }
     public function test_issue_rejects_license_for_another_product(): void
     {
         $admin = $this->admin();
@@ -454,6 +641,7 @@ class OfflineLicenseIssuanceTest extends TestCase
         $this->assertDatabaseCount('licenses', 1);
         $this->assertDatabaseCount('license_installations', 1);
         $this->assertDatabaseCount('offline_license_issuances', 1);
+        $this->assertDatabaseCount('license_leases', 1);
         $this->assertSame(
             2,
             LicenseEvent::query()
@@ -505,6 +693,13 @@ class OfflineLicenseIssuanceTest extends TestCase
             ->assertSessionHasNoErrors();
 
         $this->assertDatabaseCount('offline_license_issuances', 2);
+        $this->assertDatabaseCount('license_leases', 2);
+        $this->assertSame(
+            2,
+            LicenseInstallation::query()
+                ->sole()
+                ->last_lease_sequence,
+        );
         $this->assertSame(
             1,
             LicenseEvent::query()
@@ -626,6 +821,7 @@ class OfflineLicenseIssuanceTest extends TestCase
         );
         $this->assertDatabaseCount('licenses', 1);
         $this->assertDatabaseCount('offline_license_issuances', 2);
+        $this->assertDatabaseCount('license_leases', 2);
         $this->assertDatabaseHas('license_events', [
             'event_type' => 'same_device_rebind_approved',
             'license_installation_id' => $newInstallation->id,
@@ -907,8 +1103,13 @@ class OfflineLicenseIssuanceTest extends TestCase
         );
         $signedContent = [
             'schema_version' => $signedLicense['schema_version'],
-            'payload' => $signedLicense['payload'],
         ];
+
+        if (array_key_exists('key_id', $signedLicense)) {
+            $signedContent['key_id'] = $signedLicense['key_id'];
+        }
+
+        $signedContent['payload'] = $signedLicense['payload'];
 
         $this->assertIsString($publicKey);
         $this->assertIsString($signature);

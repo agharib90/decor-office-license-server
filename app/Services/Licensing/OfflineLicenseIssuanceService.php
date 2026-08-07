@@ -20,6 +20,7 @@ class OfflineLicenseIssuanceService
         private readonly OfflineLicenseIssuer $issuer,
         private readonly CanonicalJson $canonicalJson,
         private readonly LicenseAuthorityRevisionService $revisions,
+        private readonly LeaseIssuanceService $leases,
     ) {}
 
     /**
@@ -76,6 +77,17 @@ class OfflineLicenseIssuanceService
                     ->whereKey($installation->id)
                     ->lockForUpdate()
                     ->firstOrFail();
+
+                if (
+                    $lockedInstallation->status
+                        !== LicenseInstallation::STATUS_ACTIVE
+                    || $lockedInstallation->revoked_at !== null
+                ) {
+                    throw new RuntimeException(
+                        'Offline authority can only be issued for an active installation.',
+                    );
+                }
+
                 $lockedRequest = OfflineActivationRequest::query()
                     ->whereKey($activationRequest->id)
                     ->lockForUpdate()
@@ -117,11 +129,27 @@ class OfflineLicenseIssuanceService
                 $revision = $this->revisions->next(
                     $lockedInstallation,
                 );
+                $signedLease = null;
+
+                if (
+                    $lockedLicense->license_model
+                        !== License::MODEL_PERPETUAL
+                ) {
+                    $leaseAuthority = $this->leases->issueOffline(
+                        $lockedLicense,
+                        $lockedInstallation,
+                        $idempotencyKey,
+                        $snapshotHash,
+                    );
+                    $signedLease = $leaseAuthority['envelope'];
+                }
+
                 $package = $this->issuer->issue(
                     $lockedLicense,
                     $lockedInstallation,
                     $lockedRequest,
                     $revision,
+                    $signedLease,
                 );
                 $issuedAt = now();
                 $issuanceUuid = (string) Str::uuid();
@@ -266,9 +294,19 @@ class OfflineLicenseIssuanceService
         OfflineActivationRequest $request,
     ): array {
         return [
-            'schema_version' => 1,
+            'schema_version' => 3,
+            'runtime_authority_format' => 1,
             'license_id' => $license->license_id,
             'installation_id' => $installation->installation_id,
+            'installation_status' => $installation->status,
+            'installation_revoked_at' => $installation->revoked_at
+                ?->copy()
+                ->utc()
+                ->toIso8601String(),
+            'installation_lease_epoch' => max(
+                1,
+                (int) $installation->lease_epoch,
+            ),
             'customer_id' => $license->customer?->customer_code,
             'product' => $license->product?->code,
             'plan' => $license->plan?->code,
